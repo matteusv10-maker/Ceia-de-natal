@@ -14,7 +14,7 @@ No tablet e no celular continua o banner inteiro em cima, com a agenda embaixo.
 - **Datas:** 1 a 5 de dezembro de 2026.
 - **Horários liberados na planilha:** de 20 em 20 minutos.
   - Terça a sexta: 19h às 22h. O das 22h só existe nas salas 03 a 11.
-  - Sábado: 8h às 11h20.
+  - Sábado: 8h às 11h20. **Saiu do site em 01/12**: o sábado não aparece mais na agenda. Os agendamentos de sábado já feitos continuam na planilha.
 - **Formulário:** a pessoa informa nome, WhatsApp e quantas pessoas vêm e escolhe o dia num calendário de dezembro (1 a 5 em destaque).
   - Os horários daquele dia aparecem ao lado do calendário.
   - Até 11 famílias por horário (uma por sala da agenda).
