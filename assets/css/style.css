@@ -97,9 +97,23 @@ a { color: inherit; }
   .booking { flex: 0 0 auto; width: min(540px, 42vw); }
 }
 
-/* tablet: banner horizontal em cima, agenda embaixo */
+/* tablet: o pastor com o título fica centralizado sobre o fundo da campanha, e a agenda vem embaixo.
+   O fundo cobre só a parte de cima e se dissolve no preto da página. */
 @media (min-width: 600px) and (max-width: 1099px) {
-  .booking { width: min(560px, calc(100% - 40px)); margin: -28px auto 40px; }
+  .palco { --heroi-w: min(400px, 54vw); padding-top: 24px; }
+  .banner { position: absolute; inset: 0 0 auto; height: calc(var(--heroi-w) * 1159 / 876 + 140px); overflow: hidden; }
+  .banner img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
+  .banner::after { content: ""; position: absolute; inset: auto 0 0; height: 45%; background: linear-gradient(rgba(0, 0, 0, 0), var(--bg)); }
+  .heroi {
+    display: block;
+    position: relative;
+    z-index: 1;
+    width: var(--heroi-w);
+    aspect-ratio: 876 / 1159;
+    margin: 0 auto;
+    background: url("../img/heroi-santa-ceia.webp") center / contain no-repeat;
+  }
+  .booking { width: min(560px, calc(100% - 40px)); margin: 16px auto 40px; }
 }
 
 /* celular: banner vertical; a agenda sobe sobre a parte escura de baixo (o texto do banner termina em ~51% da altura) */

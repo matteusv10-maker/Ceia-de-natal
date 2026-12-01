@@ -70,7 +70,7 @@
   <link rel="preload" as="image" href="assets/img/banner-desktop.webp" media="(min-width: 600px) and (max-width: 1099px)">
   <link rel="preload" as="image" href="assets/img/heroi-santa-ceia.webp" media="(min-width: 1100px)">
   <link rel="preload" as="image" href="assets/img/fundo-desktop.webp" media="(min-width: 1100px)">
-  <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261201">
 
   <script>
     /* ================= CONFIGURAÇÃO DA SANTA CEIA (edite aqui) =================
@@ -102,10 +102,10 @@
 
     <picture class="banner">
       <source media="(max-width: 599px)" srcset="assets/img/banner-mobile.webp" width="840" height="2000">
-      <source media="(min-width: 1100px)" srcset="assets/img/fundo-desktop.webp" width="1920" height="1080">
+      <source media="(min-width: 600px)" srcset="assets/img/fundo-desktop.webp" width="1920" height="1080">
       <img src="assets/img/banner-desktop.webp" alt="" width="1920" height="1080" decoding="async" fetchpriority="high">
     </picture>
-    <!-- computador: o pastor com o título fica separado do fundo, ao lado da agenda -->
+    <!-- tablet e computador: o pastor com o título fica separado do fundo (centralizado no tablet, ao lado da agenda no computador) -->
     <div class="heroi" aria-hidden="true"></div>
 
     <section class="booking" aria-labelledby="form-title">

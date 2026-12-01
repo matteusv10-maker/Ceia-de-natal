@@ -9,7 +9,7 @@ No computador tudo cabe numa dobra só:
 - O pastor ocupa a altura disponível e encolhe se a tela for estreita.
 - Em telas baixas (notebook, abaixo de ~785px de altura), a agenda mantém o mesmo desenho e espaçamento e diminui por inteiro (zoom), o quanto precisar para caber.
 
-No tablet e no celular continua o banner inteiro em cima, com a agenda embaixo.
+No tablet (600 a 1099 px), o pastor com o título fica centralizado sobre o fundo da campanha, com a agenda embaixo. No celular continua o banner vertical inteiro em cima, com a agenda subindo sobre a parte escura dele.
 
 - **Datas:** 1 a 5 de dezembro de 2026.
 - **Horários liberados na planilha:** de 20 em 20 minutos.
