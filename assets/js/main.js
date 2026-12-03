@@ -8,6 +8,13 @@
 
   const C = window.CEIA || {};
   const $ = (s, el = document) => el.querySelector(s);
+
+  // agendamentos encerrados (encerrado: true no index.html): a página só mostra o aviso; nada é lido nem enviado
+  if (C.encerrado) {
+    const sec = $(".booking");
+    if (sec) sec.setAttribute("aria-labelledby", "fechado-title");
+    return;
+  }
   const endpoint = String(C.planilhaEndpoint || "").trim();
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];

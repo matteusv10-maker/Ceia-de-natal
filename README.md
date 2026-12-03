@@ -2,6 +2,10 @@
 
 Site de uma página para as famílias agendarem a **Santa Ceia com a Família** na AD Brás (Ello Eterno).
 
+> **Agendamentos encerrados em 03/12/2026.** No lugar da agenda o site mostra só o aviso "Agendamentos encerrados", com "Obrigado a todas as famílias!" e "Se você já agendou, seu horário continua valendo." O formulário continua no código: para reabrir, mude `encerrado` para `false` no `index.html`.
+>
+> O Apps Script da planilha não mudou. Quem ainda estiver com a página antiga aberta no celular consegue mandar um agendamento, que chega à planilha como antes.
+
 A página tem a barra preta com o logo Ello | AD Brás, o banner da campanha (horizontal no computador, vertical no celular) e o cartão da agenda. Depois de agendar, a pessoa vê o dia e o horário marcados e o aviso de que a equipe entra em contato em breve.
 
 No computador tudo cabe numa dobra só:
@@ -28,6 +32,7 @@ Tudo fica no bloco `window.CEIA`, no topo do `index.html`:
 
 | Campo | O que é |
 |---|---|
+| `encerrado` | `true`: os agendamentos acabaram. A agenda some e aparece o aviso "Agendamentos encerrados"; o site não lê nem envia nada para a planilha. `false`: a agenda volta |
 | `planilhaEndpoint` | URL `/exec` do Apps Script da planilha **Ceia - Natal 2026** (já preenchida). Vazio: o formulário não envia e avisa que o agendamento abre em instantes |
 | `dias` | Um item por dia, com data, nome do dia e os horários liberados (iguais aos da planilha) |
 

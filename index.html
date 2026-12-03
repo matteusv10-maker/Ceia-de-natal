@@ -70,16 +70,19 @@
   <link rel="preload" as="image" href="assets/img/banner-desktop.webp" media="(min-width: 600px) and (max-width: 1099px)">
   <link rel="preload" as="image" href="assets/img/heroi-santa-ceia.webp" media="(min-width: 1100px)">
   <link rel="preload" as="image" href="assets/img/fundo-desktop.webp" media="(min-width: 1100px)">
-  <link rel="stylesheet" href="assets/css/style.css?v=20261201">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261203">
 
   <script>
     /* ================= CONFIGURAÇÃO DA SANTA CEIA (edite aqui) =================
+       encerrado: true = os agendamentos acabaram. No lugar da agenda o site mostra "Agendamentos encerrados"
+                  e não lê nem envia nada para a planilha. false = a agenda volta.
        planilhaEndpoint: URL /exec do Apps Script da planilha "Ceia - Natal 2026" (integracoes/santa-ceia.gs).
                          Vazio = o formulário não envia e avisa que o agendamento ainda não abriu.
        horarios: os horários de cada dia, iguais aos da agenda das salas (de 20 em 20 minutos).
                  Para abrir ou fechar um horário, mude esta lista (e a lista HORARIOS do Apps Script).
                  Cada horário aceita até 11 famílias (LIMITE no Apps Script); lotado aparece riscado. */
     window.CEIA = {
+      encerrado: true, // agendamentos encerrados em 03/12/2026
       planilhaEndpoint: "https://script.google.com/macros/s/AKfycbwzTVXNAdc7fvhqGzkzO1vgzC-EtpNDXflMoM_TzIB3RrEGtQLvJZJPcDbkaNHxEISU/exec",
       evento: "Santa Ceia com a Família",
       dias: [
@@ -89,6 +92,8 @@
         { data: "2026-12-04", semana: "Sexta",  horarios: "19:00 19:20 19:40 20:00 20:20 20:40 21:00 21:20 21:40 22:00" },
       ],
     };
+    // marca a página antes de desenhar, para o formulário nem aparecer quando os agendamentos estão encerrados
+    if (window.CEIA.encerrado) document.documentElement.classList.add("encerrado");
   </script>
 </head>
 <body>
@@ -172,9 +177,17 @@
         <p class="ok__quando" data-ok-quando></p>
         <p class="ok__aviso">Entraremos em contato em breve para mais informações.</p>
       </div>
+
+      <!-- agendamentos encerrados (encerrado: true na configuração): aparece no lugar da agenda -->
+      <div class="card fechado">
+        <div class="fechado__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 10h17M8 3v4m8-4v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="m9 15.2 2.1 2.1 4-4.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <h2 id="fechado-title" class="card__title">Agendamentos encerrados</h2>
+        <p class="fechado__texto">Obrigado a todas as famílias!</p>
+        <p class="fechado__aviso">Se você já agendou, seu horário continua valendo.</p>
+      </div>
     </section>
   </main>
 
-  <script src="assets/js/main.js" defer></script>
+  <script src="assets/js/main.js?v=20261203" defer></script>
 </body>
 </html>

@@ -336,3 +336,15 @@ label.cal__dia.is-cheio { background: transparent; color: rgba(251, 244, 234, .3
   label.cal__dia, span.cal__dia { width: 31px; }
   label.cal__dia { height: 31px; }
 }
+
+/* ---------- agendamentos encerrados (encerrado: true no index.html) ----------
+   o script do topo põe a classe "encerrado" no <html>: some a agenda e aparece só o aviso */
+.fechado { display: none; text-align: center; }
+.encerrado .fechado { display: block; }
+.encerrado .form, .encerrado .ok { display: none !important; }
+.card.fechado { padding: clamp(30px, 3vw, 42px) clamp(22px, 2.4vw, 34px); }
+.fechado__icon { width: 64px; height: 64px; margin: 0 auto 18px; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(255, 139, 1, .42); background: rgba(255, 139, 1, .14); color: var(--laranja-claro); }
+.fechado__icon svg { width: 30px; height: 30px; }
+.fechado__texto { margin: 14px auto 0; font-size: 16px; line-height: 1.5; color: var(--ink-2); }
+.fechado__aviso { margin: 4px auto 0; max-width: 30ch; font-size: 16px; font-weight: 600; line-height: 1.45; color: var(--ink); }
+@media (min-width: 1100px) { .fechado__texto, .fechado__aviso { font-size: 18px; } }
