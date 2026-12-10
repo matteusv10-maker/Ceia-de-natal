@@ -261,6 +261,20 @@ button, input { font: inherit; color: inherit; }
 .vitrine__trilho { position: relative; display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; will-change: transform; }
 .vitrine__foto { flex: none; margin: 0; aspect-ratio: 4 / 5; border-radius: 16px; overflow: hidden; background: var(--azul); }
 .vitrine__foto img { width: 100%; height: 100%; object-fit: cover; }
+/* celular e tablet em pé (abaixo de 900 px): degradê mais suave, pedido em 10/12/2026. A faixa de fotos é baixa, e o
+   degradê de 28% em cima e embaixo comia mais da metade dela e escurecia rápido. Aqui ele é curto em cima (só esconde a
+   foto que entra sob a barra), um pouco maior embaixo (onde a foto passa para o título) e segue uma curva em S, de
+   cosseno, sem a quina que o degradê reto deixa no começo e no fim. No computador continua o degradê de antes. */
+@media (max-width: 899px) {
+  .vitrine__janela {
+    --fade-topo: 14%;
+    --fade-base: 26%;
+    --degrade: linear-gradient(to bottom, transparent, rgba(0, 0, 0, .04) calc(var(--fade-topo) * 0.125), rgba(0, 0, 0, .15) calc(var(--fade-topo) * 0.25), rgba(0, 0, 0, .31) calc(var(--fade-topo) * 0.375), rgba(0, 0, 0, .5) calc(var(--fade-topo) * 0.5), rgba(0, 0, 0, .69) calc(var(--fade-topo) * 0.625), rgba(0, 0, 0, .85) calc(var(--fade-topo) * 0.75), rgba(0, 0, 0, .96) calc(var(--fade-topo) * 0.875), #000 var(--fade-topo),
+      #000 calc(100% - var(--fade-base)), rgba(0, 0, 0, .96) calc(100% - var(--fade-base) * 0.875), rgba(0, 0, 0, .85) calc(100% - var(--fade-base) * 0.75), rgba(0, 0, 0, .69) calc(100% - var(--fade-base) * 0.625), rgba(0, 0, 0, .5) calc(100% - var(--fade-base) * 0.5), rgba(0, 0, 0, .31) calc(100% - var(--fade-base) * 0.375), rgba(0, 0, 0, .15) calc(100% - var(--fade-base) * 0.25), rgba(0, 0, 0, .04) calc(100% - var(--fade-base) * 0.125), transparent);
+    -webkit-mask-image: var(--degrade);
+    mask-image: var(--degrade);
+  }
+}
 @media (min-width: 600px) and (max-width: 899px) {
   .heroi__conteudo { margin-inline: 0; }
   /* tablet em pé: as colunas ficam largas, então a faixa cresce um pouco e as fotos deitam (5:4); o rosto segue no meio */
