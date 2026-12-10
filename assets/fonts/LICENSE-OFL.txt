@@ -1,6 +1,7 @@
 Fontes usadas no site, todas sob a SIL Open Font License 1.1 (texto completo abaixo):
 
 - Anton: Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont)
+- Archivo: Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
 - Raleway: Copyright 2010 The Raleway Project Authors (impallari@gmail.com), with Reserved Font Name "Raleway"
 
 -----------------------------------------------------------

@@ -1,0 +1,776 @@
+/* Ello Eterno · site (elloeterno.com.br)
+   ID visual do E-Power sem os elementos de mar: azul-noite, laranja de destaque, Anton + Archivo e grão.
+   Ritmo de página inspirado no Nubank Ultravioleta: blocos de cor chapada, fotos grandes e animações presas à rolagem.
+   Ordem: base, componentes, barra, herói, palco, agenda (destaques e semana), quem somos, fique por dentro (posts do Instagram), fechamento, rodapé, cadastro, 404. */
+
+@font-face { font-family: "Anton"; src: url("../fonts/anton.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Archivo"; src: url("../fonts/archivo.woff2") format("woff2"); font-weight: 400 800; font-style: normal; font-display: swap; }
+
+:root {
+  --noite: #071C38;
+  --noite-2: #04152B;
+  --azul: #0B3876;
+  --azul-medio: #1B519C;
+  --ceu: #57CAFF;
+  --papel: #F1F0EC;
+  --papel-2: #E4E2DA;
+  --chama: #EB7221;
+  --chama-clara: #FF8636;
+  --chama-texto: #A8430F; /* laranja para texto sobre o papel (contraste AA) */
+  --oliva: #565C33; /* verde oliva da camiseta da UMADESP 2027 (papel sobre ele: 6,2:1) */
+  --grafite: #55585D; /* cinza da arte do Janeiro Profético, que escurece até o preto no cartão (papel: 6,3:1) */
+  --tinta: #071C38;
+  --tinta-2: #2A3B57;
+  --erro: #B3261E;
+  --erro-claro: #FFB4AB; /* erro sobre o azul-noite (contraste 9:1) */
+  --texto-2: rgba(241, 240, 236, .78);
+  --linha: rgba(87, 202, 255, .22);
+  --linha-papel: rgba(7, 28, 56, .16);
+  --f-display: "Anton", Impact, "Arial Narrow", sans-serif;
+  --f-corpo: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --margem: clamp(20px, 5vw, 40px);
+  --secao-y: clamp(72px, 9vw, 128px);
+  --raio: 22px;
+  --raio-g: 30px;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --barra-h: 64px;
+  --max: 1200px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+body {
+  margin: 0;
+  background: var(--noite);
+  color: var(--papel);
+  font: 400 17px/1.6 var(--f-corpo);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+/* grão da ID do E-Power, por cima de tudo e sem bloquear o toque */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: .07;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
+}
+[hidden] { display: none !important; }
+img, svg { display: block; max-width: 100%; }
+img { height: auto; }
+a { color: inherit; }
+h1, h2, h3, h4, p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+::selection { background: var(--chama); color: var(--tinta); }
+:focus-visible { outline: 3px solid var(--ceu); outline-offset: 3px; border-radius: 6px; }
+.secao--papel :focus-visible, .agenda :focus-visible, .barra :focus-visible, .pronto :focus-visible, .palco__cartao :focus-visible { outline-color: var(--azul-medio); }
+
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.pular { position: absolute; left: 12px; top: -60px; z-index: 80; padding: 12px 18px; border-radius: 999px; background: var(--chama); color: var(--tinta); font-weight: 700; text-decoration: none; transition: top .2s; }
+.pular:focus { top: 12px; }
+.envolve { width: 100%; max-width: var(--max); margin-inline: auto; padding-inline: var(--margem); }
+
+/* ---------- componentes ---------- */
+.rotulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.2;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: var(--ceu);
+}
+.rotulo::before { content: ""; width: 28px; height: 2px; background: currentColor; flex: none; }
+.secao--papel .rotulo, .agenda .rotulo, .palco__cartao .rotulo { color: var(--chama-texto); }
+
+.titulo {
+  font-family: var(--f-display);
+  font-weight: 400;
+  font-size: clamp(46px, 7.2vw, 92px);
+  line-height: 1; /* na Anton o Ç desce 0,31 em: título que quebra linha não pode ter Ç em cima de letra */
+  letter-spacing: .005em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+.secao__texto { color: var(--texto-2); max-width: 46ch; }
+.secao--papel .secao__texto, .agenda .secao__texto { color: var(--tinta-2); }
+.secao__texto a, .link { font-weight: 700; text-decoration: underline 2px var(--chama); text-underline-offset: 5px; }
+
+.botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 0 28px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  font: 700 15px/1 var(--f-corpo);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  line-height: 1.15;
+  text-align: center;
+  text-decoration: none;
+  max-width: 100%;
+  cursor: pointer;
+  transition: transform .2s var(--ease), background-color .2s, color .2s, border-color .2s, box-shadow .2s;
+}
+.barra .botao { white-space: nowrap; }
+/* grades de uma coluna: o conteúdo não alarga a coluna além da tela */
+.pronto, .aviso, .cadastro__topo, .cadastro__corpo, .ficha, .sobre__texto, .fechamento__lado, .perdido__dentro, .palco__cartao { grid-template-columns: minmax(0, 1fr); }
+.botao svg { width: 18px; height: 18px; flex: none; }
+.botao--chama { background: var(--chama); color: var(--tinta); }
+.botao--chama:hover { background: var(--chama-clara); transform: translateY(-1px); box-shadow: 0 12px 30px -12px rgba(235, 114, 33, .75); }
+.botao--contorno { border-color: rgba(241, 240, 236, .55); color: var(--papel); background: transparent; }
+.botao--contorno:hover { border-color: var(--papel); background: rgba(241, 240, 236, .08); }
+.botao--noite { background: var(--noite); color: var(--papel); }
+.botao--noite:hover { background: var(--azul); transform: translateY(-1px); box-shadow: 0 14px 30px -14px rgba(4, 21, 43, .9); }
+.botao--papel { background: var(--papel); color: var(--tinta); }
+.botao--papel:hover { background: #fff; transform: translateY(-1px); box-shadow: 0 14px 30px -14px rgba(0, 0, 0, .7); }
+.botao--pequeno { min-height: 42px; padding: 0 18px; font-size: 13px; }
+.botao--largo { width: 100%; }
+.botao[aria-busy="true"] { pointer-events: none; opacity: .88; }
+.giro { width: 18px; height: 18px; border: 2.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: giro .7s linear infinite; }
+@keyframes giro { to { transform: rotate(360deg); } }
+.chip { display: inline-block; padding: 6px 10px; border-radius: 999px; font: 800 11px/1 var(--f-corpo); letter-spacing: .14em; text-transform: uppercase; }
+.chip--chama { background: var(--chama); color: var(--tinta); }
+.chip--noite { background: var(--noite); color: var(--papel); }
+.chip--papel { background: var(--papel); color: var(--tinta); }
+/* pausa sobre foto ou vídeo que se mexe sozinho (fotos do topo e vídeo da amizade): círculo escuro no canto, ícone claro.
+   Sem desfoque atrás (backdrop-filter): ele era refeito a cada quadro do vídeo e das fotos andando. */
+.midia__pausa { position: absolute; right: 14px; bottom: 14px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: rgba(4, 21, 43, .82); color: var(--papel); cursor: pointer; transition: background-color .2s; }
+.midia__pausa:hover { background: var(--noite-2); }
+.midia__pausa svg { width: 18px; height: 18px; }
+.midia__icone-tocar, .midia__pausa--parado .midia__icone-pausa { display: none; }
+.midia__pausa--parado .midia__icone-tocar { display: block; }
+
+.secao { padding-block: var(--secao-y); scroll-margin-top: calc(var(--barra-h) - 1px); }
+.secao--papel { background: var(--papel); color: var(--tinta); }
+.secao__topo { display: grid; gap: 16px; justify-items: start; margin-bottom: clamp(36px, 5vw, 64px); max-width: 780px; }
+.secao__topo--linha { max-width: none; grid-template-columns: 1fr; align-items: end; justify-items: stretch; }
+.secao__topo--linha > .secao__topo { margin-bottom: 0; }
+@media (min-width: 760px) { .secao__topo--linha { grid-template-columns: 1fr auto; column-gap: 48px; } }
+
+/* revelação ao rolar (só com JS; sem ele tudo aparece). Texto sobe em escada; foto se abre de baixo para cima.
+   Na foto, uma cortina da cor do fundo sobe; nada de clip-path: o Chrome não avisa a entrada na tela
+   (nem carrega a imagem preguiçosa) de um elemento todo recortado. */
+.js .revela { opacity: 0; transform: translateY(28px); transition: opacity .8s var(--ease), transform .8s var(--ease); transition-delay: calc(var(--i, 0) * 110ms); }
+.js .revela.revela--in { opacity: 1; transform: none; }
+.js .revela-foto { position: relative; }
+.js .revela-foto::after { content: ""; position: absolute; inset: -1px; background: var(--revela-fundo, var(--papel)); transform-origin: 50% 0; transition: transform 1.2s var(--ease); }
+.js .revela-foto.revela--in::after { transform: scaleY(0); }
+.js .revela-foto img, .js .revela-foto video { transform: scale(1.16); transition: transform 1.6s var(--ease); }
+.js .revela-foto.revela--in img, .js .revela-foto.revela--in video { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .js .revela, .js .revela-foto img, .js .revela-foto video { opacity: 1; transform: none; transition: none; }
+  .js .revela-foto::after { display: none; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* ---------- barra: faixa clara chapada (sem vidro), como no Ultravioleta ---------- */
+.barra {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 40;
+  height: var(--barra-h);
+  display: flex;
+  align-items: center;
+  background: var(--papel);
+  color: var(--tinta);
+  border-bottom: 1px solid var(--linha-papel);
+}
+.barra__dentro { width: 100%; max-width: var(--max); margin-inline: auto; padding-inline: var(--margem); display: flex; align-items: center; gap: 28px; }
+.barra__marca { display: flex; margin-right: auto; border-radius: 4px; }
+.barra__logo { height: 26px; width: auto; }
+/* na home, o botão da barra só aparece depois que o formulário do topo sai da tela (nunca dois "fazer parte" juntos) */
+.barra__cta { transition: opacity .3s var(--ease), transform .3s var(--ease), visibility .3s; }
+.barra--topo .barra__cta { opacity: 0; visibility: hidden; transform: translateY(-6px); }
+/* no celular (sem menu), o lugar do botão mostra o atalho da agenda enquanto o formulário está na tela */
+.barra__acoes { position: relative; display: flex; align-items: center; }
+.barra__atalho {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1.5px solid rgba(7, 28, 56, .32);
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  color: var(--tinta);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(calc(-50% + 6px));
+  transition: opacity .3s var(--ease), transform .3s var(--ease), visibility .3s, background-color .2s;
+}
+.barra__atalho:hover { background: rgba(7, 28, 56, .06); }
+.barra--topo .barra__atalho { opacity: 1; visibility: visible; transform: translateY(-50%); }
+.barra__menu { display: none; gap: 30px; }
+.barra__menu a { position: relative; font-weight: 600; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; text-decoration: none; color: var(--tinta-2); padding: 10px 0; }
+.barra__menu a::after { content: ""; position: absolute; left: 0; right: 0; bottom: 4px; height: 2px; background: var(--chama); transform: scaleX(0); transform-origin: left; transition: transform .3s var(--ease); }
+.barra__menu a:hover { color: var(--tinta); }
+.barra__menu a:hover::after { transform: scaleX(1); }
+.barra__voltar { font-weight: 600; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; text-decoration: none; color: var(--tinta-2); display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.barra__voltar:hover { color: var(--tinta); }
+.so-largo { display: none; }
+@media (min-width: 520px) { .so-largo { display: inline; } }
+@media (min-width: 960px) {
+  .barra__menu { display: flex; }
+  .barra__logo { height: 30px; }
+  .barra__atalho { display: none; }
+}
+
+/* ---------- herói: o cadastro ---------- */
+/* Celular: faixa de fotos em cima e o formulário logo abaixo, dentro da primeira tela.
+   Computador: título e formulário à esquerda e as fotos à direita, na altura toda.
+   As fotos ficam em três colunas que rolam devagar na vertical, em loop (ello.js), e somem num degradê em cima e embaixo. */
+.heroi { position: relative; display: grid; background: var(--noite); color: var(--papel); padding-top: var(--barra-h); }
+.heroi__sentinela { position: absolute; inset: 0 0 auto; height: 88%; pointer-events: none; }
+.heroi__painel { padding: clamp(20px, 5.4vw, 36px) var(--margem) clamp(48px, 9vw, 72px); }
+.heroi__conteudo { width: 100%; max-width: 560px; margin-inline: auto; }
+.heroi__texto { margin-top: 10px; max-width: 36ch; font-size: clamp(17px, 1.4vw, 19px); line-height: 1.5; color: var(--texto-2); text-wrap: pretty; }
+.heroi .aviso, .heroi .ficha, .heroi .pronto { margin-top: clamp(20px, 3svh, 28px); }
+
+.vitrine { position: relative; order: -1; height: clamp(170px, 26svh, 300px); }
+/* a janela recorta as colunas e faz o degradê: a foto some no azul da noite em cima e embaixo (o botão fica fora dela).
+   A curva é mais transparente na primeira metade, para a foto sumir de verdade perto da borda. */
+.vitrine__janela {
+  --fade: 28%;
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 1fr;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 8px;
+  height: 100%;
+  padding-inline: 8px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, rgba(0, 0, 0, .3) calc(var(--fade) / 2), #000 var(--fade), #000 calc(100% - var(--fade)), rgba(0, 0, 0, .3) calc(100% - var(--fade) / 2), transparent);
+  mask-image: linear-gradient(to bottom, transparent, rgba(0, 0, 0, .3) calc(var(--fade) / 2), #000 var(--fade), #000 calc(100% - var(--fade)), rgba(0, 0, 0, .3) calc(100% - var(--fade) / 2), transparent);
+}
+.vitrine__col { min-width: 0; min-height: 0; overflow: hidden; }
+/* o espaço embaixo da última foto é do mesmo tamanho do vão entre as fotos: assim cada volta do loop tem a mesma altura */
+.vitrine__trilho { position: relative; display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; will-change: transform; }
+.vitrine__foto { flex: none; margin: 0; aspect-ratio: 4 / 5; border-radius: 16px; overflow: hidden; background: var(--azul); }
+.vitrine__foto img { width: 100%; height: 100%; object-fit: cover; }
+@media (min-width: 600px) and (max-width: 899px) {
+  .heroi__conteudo { margin-inline: 0; }
+  /* tablet em pé: as colunas ficam largas, então a faixa cresce um pouco e as fotos deitam (5:4); o rosto segue no meio */
+  .vitrine { height: clamp(240px, 30svh, 340px); }
+  .vitrine__foto { aspect-ratio: 5 / 4; }
+}
+@media (min-width: 900px) {
+  .heroi {
+    container-type: inline-size;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    min-height: max(640px, 100svh);
+  }
+  .heroi__painel {
+    display: flex;
+    align-items: center;
+    padding: clamp(28px, 5svh, 64px) clamp(32px, 4vw, 64px);
+    padding-left: var(--margem);
+    padding-left: max(var(--margem), calc((100cqw - var(--max)) / 2 + var(--margem))); /* o texto começa na mesma linha do logo da barra */
+  }
+  .heroi__conteudo { max-width: 520px; margin: 0; }
+  /* as fotos vão até a borda da direita da tela, na altura toda do topo */
+  .vitrine { order: 0; height: auto; }
+  .vitrine__janela {
+    --fade: 24%;
+    position: absolute;
+    inset: 0;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    padding: 0 var(--margem) 0 clamp(8px, 2vw, 32px);
+  }
+  .vitrine__trilho { gap: 16px; padding-bottom: 16px; }
+  .vitrine__foto { border-radius: 22px; }
+}
+/* entrada do topo: o texto sobe e as colunas de fotos chegam de baixo, uma depois da outra.
+   Na home, tudo espera a classe "entra" no <html>, que o ello.js põe quando as fontes e as primeiras fotos estão prontas
+   (se a animação começasse antes, ela rodaria escondida enquanto a página ainda carrega). O <head> põe a classe
+   sozinho depois de 2,5 s, se o script falhar. Na página /cadastro/ o título sobe direto. */
+@media (prefers-reduced-motion: no-preference) {
+  .js .heroi__conteudo > *, .js .titulo-cadastro span, .js .vitrine__col { opacity: 0; animation: none; }
+  .entra .heroi__conteudo > * { animation: subir .8s var(--ease) both; }
+  .entra .heroi__conteudo > :nth-child(2) { animation-delay: .1s; }
+  .entra .heroi__conteudo > :nth-child(n+3) { animation-delay: .2s; }
+  .entra .titulo-cadastro span { animation: subir .9s var(--ease) both; }
+  .entra .titulo-cadastro span + span { animation-delay: .12s; }
+  .entra .vitrine__col { animation: coluna 1.3s var(--ease) both; }
+  .entra .vitrine__col:nth-child(2) { animation-delay: .14s; }
+  .entra .vitrine__col:nth-child(3) { animation-delay: .28s; }
+}
+@keyframes subir { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes coluna { from { opacity: 0; transform: translate3d(0, 72px, 0); } to { opacity: 1; transform: none; } }
+
+/* título do cadastro (topo da home e /cadastro/): duas linhas fixas, "Ello" em laranja.
+   Na Anton o Ç desce 0,31 em e a maiúscula sobe 0,86 em: com entrelinha 1,22 a cedilha não encosta na linha de baixo. */
+.titulo-cadastro { font-family: var(--f-display); font-weight: 400; font-size: clamp(46px, 12.4vw, 78px); line-height: 1.22; letter-spacing: .005em; text-transform: uppercase; }
+.titulo-cadastro span { display: block; }
+.titulo-cadastro em { font-style: normal; color: var(--chama); }
+@media (min-width: 900px) { .heroi .titulo-cadastro { font-size: clamp(60px, min(6.3vw, 10.2svh), 94px); } }
+
+/* ---------- palco: as fotos se juntam e a do meio cresce até a tela inteira ---------- */
+/* Sem JS ou com "menos movimento": título, foto grande e cartão, tudo parado (é o estado abaixo).
+   Com movimento: o JS põe .palco--anima e as variáveis --e (foto crescendo), --t (título saindo) e --c (cartão entrando), de 0 a 1. */
+.palco { position: relative; background: var(--noite); color: var(--papel); padding-block: var(--secao-y); }
+.palco__cena { display: grid; justify-items: center; gap: clamp(28px, 4vw, 48px); padding-inline: var(--margem); }
+.palco__titulo { max-width: 15ch; font-family: var(--f-display); font-weight: 400; font-size: clamp(44px, 7.4vw, 112px); line-height: 1; letter-spacing: .005em; text-transform: uppercase; text-align: center; text-wrap: balance; }
+.palco__ladrilhos { display: none; }
+.palco__foto { position: relative; width: 100%; max-width: var(--max); margin: 0; aspect-ratio: 4 / 5; border-radius: var(--raio-g); overflow: hidden; background: var(--azul); }
+.palco__foto picture, .palco__foto img { display: block; width: 100%; height: 100%; }
+.palco__foto img { object-fit: cover; }
+.palco__cartao { position: relative; z-index: 3; display: grid; gap: 14px; justify-items: start; width: min(100%, 440px); margin-top: calc(-1 * clamp(32px, 4vw, 56px)); padding: clamp(24px, 3vw, 34px); border-radius: var(--raio-g); background: var(--papel); color: var(--tinta); box-shadow: 0 30px 70px -40px rgba(0, 0, 0, .7); }
+.palco__texto { font-size: clamp(18px, 1.6vw, 21px); line-height: 1.45; color: var(--tinta); text-wrap: pretty; }
+.palco__cartao .botao { margin-top: 6px; }
+@media (min-width: 700px) { .palco__foto { aspect-ratio: 16 / 9; } }
+
+.palco--anima { height: 260vh; height: 260svh; padding: 0; }
+.palco--anima .palco__cena { position: sticky; top: 0; display: block; height: 100vh; height: 100svh; padding: 0; overflow: hidden; }
+.palco--anima .palco__titulo {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--barra-h) + 7svh);
+  left: 50%;
+  width: min(56vw, 1000px);
+  max-width: none;
+  margin-left: calc(min(56vw, 1000px) / -2);
+  font-size: clamp(40px, min(5.8vw, 9.4svh), 128px);
+  opacity: calc(1 - var(--t, 0));
+  transform: translate3d(0, calc(var(--t, 0) * -56px), 0);
+}
+/* a foto é 48 px maior que a cena de cada lado: no fim os cantos arredondados ficam fora da tela e só o transform anima */
+.palco--anima .palco__foto {
+  --s0: .42;
+  --fy: 12svh;
+  position: absolute;
+  z-index: 2;
+  top: -48px;
+  left: -48px;
+  width: calc(100% + 96px);
+  height: calc(100% + 96px);
+  max-width: none;
+  aspect-ratio: auto;
+  border-radius: 48px;
+  transform: translate3d(0, calc((1 - var(--e, 0)) * var(--fy)), 0) scale(calc(var(--s0) + (1 - var(--s0)) * var(--e, 0)));
+  will-change: transform;
+}
+.palco--anima .palco__foto img { transform: scale(calc(1.14 - .14 * var(--e, 0))); transform-origin: 50% 40%; will-change: transform; }
+.palco--anima .palco__ladrilhos { display: block; position: absolute; inset: 0; z-index: 1; }
+.palco__ladrilho {
+  position: absolute;
+  margin: 0;
+  border-radius: var(--raio);
+  overflow: hidden;
+  background: var(--azul);
+  opacity: calc(1 - 1.7 * var(--e, 0));
+  transform: translate3d(calc(var(--sx) * var(--e, 0)), calc(var(--sy) * var(--e, 0)), 0) scale(calc(1 - .18 * var(--e, 0)));
+  will-change: transform, opacity;
+}
+.palco__ladrilho img { width: 100%; height: 100%; object-fit: cover; }
+.palco__ladrilho--a { left: 4vw; top: 22svh; width: 15vw; height: 30svh; --sx: -24vw; --sy: -8svh; }
+.palco__ladrilho--b { left: 6vw; top: 60svh; width: 18vw; height: 24svh; --sx: -26vw; --sy: 12svh; }
+.palco__ladrilho--c { right: 5vw; top: 18svh; width: 15vw; height: 30svh; --sx: 24vw; --sy: -8svh; }
+.palco__ladrilho--d { right: 3vw; top: 56svh; width: 17vw; height: 30svh; --sx: 26vw; --sy: 12svh; }
+/* O cartão fica no alto porque na foto do grupo o espaço livre (a parede) está em cima e as pessoas embaixo.
+   Trocou a foto? Confira se ele não cobre rostos; se o vazio estiver embaixo, volte para bottom: 7svh (e 12px no celular). */
+.palco--anima .palco__cartao {
+  position: absolute;
+  left: max(var(--margem), calc((100% - var(--max)) / 2 + var(--margem)));
+  top: calc(var(--barra-h) + 5svh);
+  width: min(440px, 38vw);
+  margin: 0;
+  opacity: var(--c, 0);
+  transform: translate3d(0, calc((1 - var(--c, 0)) * 40px), 0);
+}
+.palco--anima:not(.palco--cartao) .palco__cartao { pointer-events: none; }
+.palco--anima .palco__cartao:focus-within { opacity: 1; transform: none; }
+@media (max-width: 699px) {
+  .palco--anima .palco__titulo { left: var(--margem); width: calc(100% - 2 * var(--margem)); margin-left: 0; top: calc(var(--barra-h) + 4svh); font-size: clamp(34px, min(11.4vw, 6.2svh), 64px); }
+  /* no celular só duas fotos espiam pelas bordas, com o rosto na parte que aparece */
+  .palco--anima .palco__foto { --s0: .46; --fy: 10svh; }
+  .palco__ladrilho--b, .palco__ladrilho--c { display: none; }
+  .palco__ladrilho--a { left: -8vw; top: 34svh; width: 26vw; height: 22svh; --sx: -20vw; --sy: 0svh; }
+  .palco__ladrilho--d { right: -8vw; top: 58svh; width: 26vw; height: 22svh; --sx: 20vw; --sy: 0svh; }
+  .palco__ladrilho--a img { object-position: 39% 30%; }
+  .palco__ladrilho--d img { object-position: 100% 30%; }
+  .palco--anima .palco__cartao { left: 12px; right: 12px; top: calc(var(--barra-h) + 12px); width: auto; }
+}
+@media (max-width: 699px) and (max-height: 700px) {
+  .palco--anima .palco__foto { --s0: .44; --fy: 11svh; }
+  .palco--anima .palco__titulo { font-size: clamp(32px, min(11vw, 6svh), 56px); }
+}
+
+/* ---------- agenda Ello: destaques que se empilham ---------- */
+/* Cada destaque é um cartão de cor chapada (azul-noite, laranja ou verde oliva) ou em cinza que escurece até o preto,
+   com foto e texto: no celular a foto em cima,
+   no computador foto e texto lado a lado (o segundo cartão inverte os lados).
+   Pilha: cada cartão para no topo, um pouco abaixo do anterior, e o seguinte passa por cima. Só com movimento e em telas
+   com altura para o cartão inteiro; senão é uma lista comum. O JS põe .pilha--anima e o --p de cada cartão (0 a 1,
+   o quanto o próximo já cobriu): o de baixo encolhe um pouco e escurece. */
+.agenda { background: var(--papel-2); color: var(--tinta); }
+.destaques { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.destaque {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--raio-g);
+  overflow: hidden;
+  background: var(--noite);
+  color: var(--papel);
+  transform-origin: 50% 0;
+}
+.destaque--chama { background: var(--chama); color: var(--tinta); }
+/* cores tiradas das artes, a pedido: UMADESP no verde oliva da camiseta, Janeiro Profético no cinza que vai ao preto */
+.destaque--oliva { background: var(--oliva); color: var(--papel); }
+.destaque--grafite { background: linear-gradient(180deg, var(--grafite) 0%, #2E3034 55%, #0E0F11 100%); color: var(--papel); }
+.destaque__foto { position: relative; flex: 1 1 auto; min-height: 132px; margin: 0; aspect-ratio: 4 / 3; background: var(--azul); }
+.destaque__foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--foco, 50% 40%); }
+/* arte oficial do evento (tem texto dentro): aparece inteira e centrada na cor do cartão, nunca recortada */
+.destaque__foto--arte { --arte-m: clamp(14px, 2.6vw, 36px); aspect-ratio: 4 / 5; background: none; }
+.destaque__foto--arte img { inset: 0; margin: auto; width: auto; height: auto; max-width: calc(100% - 2 * var(--arte-m)); max-height: calc(100% - 2 * var(--arte-m)); object-fit: fill; border-radius: 14px; box-shadow: 0 22px 46px -20px rgba(0, 0, 0, .75); }
+.destaque__corpo { display: grid; gap: 12px; justify-items: start; padding: 22px 22px 24px; }
+.destaque__quando { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-weight: 700; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; }
+.destaque__nome { font-family: var(--f-display); font-weight: 400; font-size: clamp(40px, 11.4vw, 60px); line-height: 1.04; text-transform: uppercase; text-wrap: balance; }
+.destaque__tema { font-weight: 700; font-size: 17px; line-height: 1.4; text-wrap: pretty; }
+.destaque__tema span { font-weight: 500; white-space: nowrap; }
+.destaque__texto { max-width: 40ch; font-size: 16px; line-height: 1.5; color: var(--texto-2); text-wrap: pretty; }
+.destaque--chama .destaque__texto { color: var(--tinta); } /* tinta sobre o laranja: 5,6:1 */
+.destaque--oliva .destaque__texto { color: rgba(241, 240, 236, .9); }
+.destaque--grafite .destaque__texto { color: #CFD1D4; } /* cinza claro e neutro: no ponto mais claro do cartão, 4,7:1 */
+.destaque__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; margin-top: 4px; }
+.destaque__link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; font-size: 15px; text-decoration: underline 2px; text-underline-offset: 5px; }
+.destaque::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; background: var(--noite-2); opacity: 0; pointer-events: none; }
+.agenda .destaque :focus-visible { outline-color: var(--ceu); }
+.agenda .destaque--chama :focus-visible { outline-color: var(--tinta); }
+@media (prefers-reduced-motion: no-preference) and (min-height: 600px) {
+  .destaques { gap: 20px; }
+  .destaque {
+    --h: min(720px, calc(100svh - var(--barra-h) - 28px - var(--n, 0) * 14px));
+    position: sticky;
+    top: calc(var(--barra-h) + max(14px, (100svh - var(--barra-h) - 720px) / 2) + var(--n, 0) * 14px);
+    height: var(--h);
+  }
+  .destaque__foto { aspect-ratio: auto; }
+}
+.pilha--anima .destaque { transform: scale(calc(1 - .07 * var(--p, 0))); }
+.pilha--anima .destaque::after { opacity: calc(.5 * var(--p, 0)); }
+@media (min-width: 900px) {
+  .destaque { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
+  .destaque__foto { aspect-ratio: auto; min-height: 360px; }
+  .destaque:nth-child(even) .destaque__foto { order: 2; }
+  .destaque__corpo { align-content: center; gap: 16px; padding: clamp(36px, 4.4vw, 64px); }
+  .destaque__nome { font-size: clamp(56px, 6.2vw, 96px); line-height: 1.02; }
+  .destaque__texto { font-size: 18px; }
+}
+
+/* ---------- agenda: toda semana ---------- */
+/* Celular: cada encontro com a sua foto. Computador: a foto fica presa à esquerda e troca conforme o encontro em destaque. */
+.semana { margin-top: clamp(72px, 10vw, 136px); }
+.semana__topo { display: grid; gap: 14px; justify-items: start; margin-bottom: clamp(32px, 4.4vw, 56px); }
+.semana__titulo { font-family: var(--f-display); font-weight: 400; font-size: clamp(40px, 5.6vw, 72px); line-height: 1.04; text-transform: uppercase; }
+.agenda__onde { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.agenda__grade { display: grid; }
+.agenda__palco { display: none; }
+.agenda__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 28px; }
+.dia { display: grid; grid-template-columns: minmax(112px, 36%) 1fr; gap: 6px 18px; align-items: start; }
+.dia__foto { position: relative; grid-row: span 4; margin: 0; aspect-ratio: 1; border-radius: 18px; overflow: hidden; background: var(--papel); }
+.dia__foto img { width: 100%; height: 100%; object-fit: cover; }
+.dia__quando { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--tinta); }
+.dia__quando::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--chama); flex: none; }
+.dia__nome { font-family: var(--f-display); font-weight: 400; font-size: clamp(32px, 4vw, 46px); line-height: 1.1; text-transform: uppercase; }
+.dia__texto { color: var(--tinta-2); font-size: 16px; line-height: 1.5; max-width: 36ch; }
+.dia__link { justify-self: start; font-weight: 700; font-size: 15px; text-decoration: underline 2px var(--chama); text-underline-offset: 5px; }
+.selo { position: absolute; top: 10px; left: 10px; z-index: 1; padding: 7px 11px; border-radius: 999px; background: var(--chama); color: var(--tinta); font: 800 11px/1 var(--f-corpo); letter-spacing: .14em; text-transform: uppercase; }
+.selo--proximo { background: var(--noite); color: var(--papel); }
+@media (min-width: 960px) {
+  .agenda__grade { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(48px, 7vw, 104px); align-items: start; }
+  .agenda__palco {
+    --h: min(600px, calc(100svh - var(--barra-h) - 96px));
+    position: sticky;
+    top: calc(var(--barra-h) + (100svh - var(--barra-h) - var(--h)) / 2);
+    display: block;
+    height: var(--h);
+    border-radius: var(--raio-g);
+    overflow: hidden;
+    background: var(--noite);
+  }
+  .agenda__quadro { position: absolute; inset: 0; margin: 0; opacity: 0; transform: scale(1.06); transition: opacity .7s var(--ease), transform 1.2s var(--ease); }
+  .agenda__quadro.ativo { opacity: 1; transform: none; }
+  .agenda__quadro img { width: 100%; height: 100%; object-fit: cover; }
+  .agenda__legenda { position: absolute; left: 18px; bottom: 18px; padding: 10px 15px; border-radius: 999px; background: var(--noite); color: var(--papel); font: 700 13px/1 var(--f-corpo); letter-spacing: .14em; text-transform: uppercase; }
+  .agenda__quadro .selo { top: 18px; left: 18px; padding: 9px 13px; font-size: 12px; }
+  .agenda__lista { gap: 0; }
+  .dia { grid-template-columns: 1fr; gap: 14px; min-height: 64svh; align-content: center; padding-block: 32px; }
+  .dia__foto { display: none; }
+  .dia__nome { font-size: clamp(52px, 5.6vw, 84px); line-height: 1.04; }
+  .dia__texto { font-size: 19px; max-width: 32ch; }
+  .agenda--anima .dia { opacity: .3; transition: opacity .5s var(--ease); }
+  .agenda--anima .dia.ativo { opacity: 1; }
+}
+
+/* ---------- quem somos ---------- */
+.sobre__grade { display: grid; gap: 40px; align-items: center; }
+.sobre__foto { margin: 0; aspect-ratio: 1; border-radius: var(--raio-g); overflow: hidden; background: var(--papel-2); }
+.sobre__foto img, .sobre__foto video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sobre__texto { display: grid; gap: 18px; justify-items: start; }
+.sobre__texto > p:not(.rotulo) { color: var(--tinta-2); font-size: 18px; max-width: 44ch; }
+@media (min-width: 900px) {
+  .sobre__grade { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(48px, 7vw, 104px); }
+}
+
+/* ---------- lideranças: a mesma dobra do site do E-Power (fotos redondas, o Bispo com o anel laranja) ---------- */
+.lideres { display: grid; gap: 36px; }
+.lideres__grupo { display: grid; align-content: start; gap: 22px; }
+.lideres__rotulo { font-weight: 700; font-size: 12px; line-height: 1.2; letter-spacing: .22em; text-transform: uppercase; color: var(--ceu); }
+.lideres__lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 34px 20px; margin: 0; padding: 0; list-style: none; }
+.lideres__grupo--geral .lideres__lista { grid-template-columns: minmax(0, 1fr); }
+.lideres__divisa { height: 1px; background: var(--linha); }
+.lider { display: grid; grid-template-rows: auto 1fr; justify-items: start; gap: 16px; }
+.lider__foto { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; border: 2px solid rgba(87, 202, 255, .55); box-shadow: 0 0 0 5px rgba(87, 202, 255, .08); background: var(--azul); }
+.lider--principal .lider__foto { width: 128px; height: 128px; border-color: var(--chama); box-shadow: 0 0 0 6px rgba(235, 114, 33, .16); }
+.lider__nome { align-self: end; font-family: var(--f-display); font-size: 21px; line-height: 1.15; letter-spacing: .01em; text-transform: uppercase; color: var(--papel); } /* nomes na mesma linha de base, com ou sem título */
+.lider__cargo { display: block; margin-bottom: 4px; font: 400 15px/1.3 var(--f-corpo); letter-spacing: 0; text-transform: none; color: var(--texto-2); }
+@media (min-width: 640px) {
+  .lider__foto { width: 112px; height: 112px; }
+  .lider--principal .lider__foto { width: 152px; height: 152px; }
+  .lider__nome { font-size: 24px; }
+}
+@media (min-width: 900px) {
+  .lideres { grid-template-columns: auto 1px minmax(0, 1fr); gap: clamp(40px, 5vw, 72px); }
+  .lideres__divisa { height: auto; }
+  .lideres__lista--equipe { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* ---------- fique por dentro: carrossel dos posts do Instagram ---------- */
+.sobre + .momentos { padding-top: 0; }
+.carrossel { --borda: max(var(--margem), calc((100% - var(--max)) / 2 + var(--margem))); }
+.carrossel__trilho {
+  list-style: none;
+  margin: 0;
+  display: flex;
+  gap: clamp(12px, 1.6vw, 20px);
+  padding: 4px var(--borda) 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--borda);
+  scrollbar-width: none;
+}
+.carrossel__trilho::-webkit-scrollbar { display: none; }
+.carrossel__trilho:focus-visible { outline-offset: -3px; }
+.carrossel__item { flex: 0 0 clamp(250px, 72vw, 340px); scroll-snap-align: start; }
+.carrossel__item figure { display: grid; gap: 12px; margin: 0; }
+.carrossel__item img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: var(--raio-g); background: var(--papel-2); }
+.carrossel__item figcaption { font-weight: 700; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--tinta-2); }
+.carrossel__mes { margin-right: 6px; color: var(--chama-texto); }
+/* fique por dentro: cada cartão é um post do Instagram e abre o post em outra aba; o ícone diz se é Reels ou carrossel */
+.post { position: relative; display: block; border-radius: var(--raio-g); color: inherit; text-decoration: none; } /* relative: segura o .sr-only dentro do trilho (sem isso ele escapa e alarga a página no celular) */
+.post__capa { position: relative; display: block; overflow: hidden; border-radius: var(--raio-g); background: var(--papel-2); }
+.carrossel__item .post__capa img { border-radius: 0; transition: transform .6s var(--ease); }
+.post:hover .post__capa img { transform: scale(1.04); }
+.post:hover figcaption { color: var(--tinta); }
+.post:focus-visible { outline-offset: 4px; }
+.post__tipo { position: absolute; top: 14px; right: 14px; width: 24px; height: 24px; color: #fff; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .55)); }
+.post__tipo svg { display: block; width: 100%; height: 100%; }
+.post__mais { display: grid; align-content: end; justify-items: start; gap: 14px; aspect-ratio: 4 / 5; padding: clamp(24px, 3vw, 32px); border-radius: var(--raio-g); background: var(--noite); color: var(--papel); }
+.post__mais-icone { width: 44px; height: 44px; margin-bottom: auto; color: var(--chama); }
+.post__mais-titulo { font-family: var(--f-display); font-weight: 400; font-size: clamp(32px, 3vw, 42px); line-height: 1.05; text-transform: uppercase; text-wrap: balance; }
+.post__mais-acao { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; font-size: 15px; text-decoration: underline 2px var(--chama); text-underline-offset: 5px; }
+.post--mais:hover .post__mais { background: var(--azul); }
+.carrossel__controles { display: flex; align-items: center; gap: 10px; margin-top: 24px; }
+.carrossel__botao { display: grid; place-items: center; width: 48px; height: 48px; flex: none; padding: 0; border: 1.5px solid rgba(7, 28, 56, .28); border-radius: 50%; background: transparent; color: var(--tinta); cursor: pointer; transition: background-color .2s, color .2s, border-color .2s; }
+.carrossel__botao:hover:not([aria-disabled="true"]) { background: var(--noite); border-color: var(--noite); color: var(--papel); }
+.carrossel__botao svg { width: 20px; height: 20px; }
+.carrossel__botao[aria-disabled="true"] { opacity: .3; cursor: default; } /* começo ou fim da fila */
+.carrossel__pontos { display: flex; align-items: center; }
+.carrossel__ponto { position: relative; width: 22px; height: 40px; padding: 0; border: 0; background: none; cursor: pointer; transition: width .45s var(--ease); }
+.carrossel__ponto::before, .carrossel__ponto::after { content: ""; position: absolute; left: 6px; right: 6px; top: 15px; height: 10px; border-radius: 999px; }
+.carrossel__ponto::before { background: rgba(7, 28, 56, .24); }
+.carrossel__ponto::after { background: var(--chama); transform: scaleX(0); transform-origin: left; transition: transform .45s var(--ease); }
+.carrossel__ponto[aria-current="true"] { width: 60px; }
+.carrossel__ponto[aria-current="true"]::after { transform: none; }
+.carrossel__pontos { margin-right: auto; }
+/* celular estreito: os pontos ganham uma linha só deles; embaixo, pausar à esquerda e as setas à direita */
+@media (max-width: 419px) {
+  .carrossel__controles { flex-wrap: wrap; row-gap: 10px; }
+  .carrossel__pontos { flex-basis: 100%; margin-right: 0; }
+}
+@media (min-width: 900px) {
+  .carrossel__item { flex-basis: clamp(280px, 27vw, 380px); }
+}
+
+/* ---------- fechamento: a frase grande ---------- */
+.fechamento { scroll-margin-top: var(--barra-h); }
+.fechamento__grade { display: grid; gap: clamp(28px, 4vw, 44px); }
+/* "Faça" em cima de outra linha: entrelinha 1,22 para a cedilha não encostar */
+.fechamento__titulo { font-family: var(--f-display); font-weight: 400; font-size: clamp(64px, 11.6vw, 176px); line-height: 1.22; letter-spacing: .004em; text-transform: uppercase; }
+.fechamento__titulo > span { display: block; }
+.fechamento__titulo em { font-style: normal; color: var(--chama-texto); }
+.fechamento__lado { display: grid; gap: 24px; justify-items: start; }
+.fechamento__lado p { max-width: 40ch; font-size: 18px; color: var(--tinta-2); }
+@media (min-width: 900px) {
+  .fechamento__grade { grid-template-columns: minmax(0, 1fr) minmax(0, 440px); align-items: end; }
+  .fechamento__titulo { grid-column: 1 / -1; }
+  .fechamento__lado { grid-column: 2; }
+}
+
+/* ---------- rodapé ----------
+   Refeito em 10/12 (refs Kelvin, Hillsong e Builders Table). Duas zonas: a marca, com a frase do que é o Ello e a única
+   ação do rodapé (Faça parte, em contorno para não brigar com o botão laranja do fechamento logo acima), e três grupos
+   curtos de consulta (onde, Instagram, outras páginas). Links com 44 px de toque e sublinhado só no hover.
+   Celular: uma coluna no eixo do meio. De 760 a 1099: a marca em cima e os três grupos lado a lado. Desde 1100: as duas
+   zonas lado a lado. */
+.rodape { background: var(--noite-2); color: var(--texto-2); padding: clamp(56px, 8vw, 88px) 0 32px; font-size: 15px; line-height: 1.6; }
+.rodape__grade { display: grid; gap: 48px; }
+.rodape__marca { display: grid; align-content: start; justify-items: start; }
+.rodape__logo-link { display: inline-flex; }
+.rodape__logo { height: 34px; width: auto; }
+.rodape__lema { margin-top: 14px; color: var(--papel); font-size: 18px; line-height: 1.45; }
+.rodape__faca { display: grid; justify-items: start; margin-top: 32px; }
+.rodape__botao { margin-top: 14px; min-height: 48px; padding: 0 22px; font-size: 13px; }
+.rodape__botao svg { width: 16px; height: 16px; transition: transform .2s var(--ease); }
+.rodape__botao:hover svg { transform: translateX(3px); }
+.rodape__rotulo { margin-bottom: 6px; font-weight: 700; font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: var(--ceu); }
+.rodape__links { display: grid; gap: 36px; }
+.rodape__col { display: grid; align-content: start; justify-items: start; }
+.rodape__col ul { display: grid; justify-items: start; margin: -10px 0; padding: 0; list-style: none; } /* o texto dos links (44 px de toque) alinha com o das outras colunas */
+.rodape a { color: var(--papel); }
+.rodape__link {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 44px; overflow-wrap: anywhere;
+  text-decoration-line: underline; text-decoration-color: transparent; text-decoration-thickness: 1px; text-underline-offset: 5px;
+  transition: text-decoration-color .2s;
+}
+.rodape__link:hover { text-decoration-color: currentColor; }
+.rodape__link svg { width: 18px; height: 18px; flex: none; color: var(--ceu); }
+.rodape__base { margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--linha); font-size: 13px; }
+@media (max-width: 899px) {
+  .rodape__marca, .rodape__faca, .rodape__veja ul { justify-items: center; }
+  /* os @ formam um bloco no meio da tela, com os ícones um embaixo do outro */
+  .rodape__lema, .rodape__base { text-wrap: balance; }
+}
+@media (max-width: 759px) {
+  .rodape__veja ul { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 24px; } /* os dois links numa linha */
+}
+@media (min-width: 760px) {
+  .rodape__links { grid-template-columns: repeat(3, auto); justify-content: center; column-gap: clamp(32px, 5vw, 64px); }
+}
+@media (min-width: 900px) and (max-width: 1099px) {
+  /* notebook pequeno e tablet deitado: marca à esquerda e o Faça parte à direita; os três grupos ocupam a largura toda */
+  .rodape__marca { grid-template-columns: minmax(0, 1fr) auto; column-gap: 48px; }
+  .rodape__logo-link, .rodape__lema { grid-column: 1; }
+  .rodape__faca { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
+  .rodape__links { justify-content: space-between; }
+}
+@media (min-width: 1100px) {
+  .rodape__grade { grid-template-columns: minmax(290px, 1fr) auto; column-gap: clamp(48px, 5vw, 96px); }
+  .rodape__links { column-gap: clamp(28px, 3vw, 48px); }
+}
+
+/* ---------- cadastro (página do QR code) ---------- */
+.cadastro { position: relative; padding: calc(var(--barra-h) + clamp(28px, 5vw, 56px)) 0 clamp(56px, 8vw, 96px); }
+.cadastro__grade { display: grid; gap: 36px; }
+.cadastro__foto { display: none; }
+.cadastro__topo { display: grid; gap: 14px; justify-items: start; }
+.cadastro__intro { color: var(--texto-2); font-size: 18px; max-width: 40ch; }
+.cadastro__corpo { display: grid; gap: 16px; margin-top: 28px; max-width: 560px; }
+@media (min-width: 960px) {
+  .cadastro__grade { grid-template-columns: 1fr 1.05fr; gap: clamp(48px, 6vw, 88px); align-items: start; }
+  .cadastro__foto { position: sticky; top: calc(var(--barra-h) + 32px); display: block; margin: 0; border-radius: var(--raio-g); overflow: hidden; aspect-ratio: 4 / 5; background: var(--azul); }
+  .cadastro__foto picture { display: block; width: 100%; height: 100%; }
+  .cadastro__foto img { width: 100%; height: 100%; object-fit: cover; }
+}
+
+.aviso { display: grid; gap: 14px; justify-items: start; padding: 20px 22px; border: 1px solid var(--linha); border-radius: var(--raio); background: rgba(255, 255, 255, .05); }
+.aviso p { color: var(--texto-2); }
+.aviso strong { color: var(--papel); }
+
+/* formulário direto sobre o azul-noite: campos brancos, rótulos claros, botão laranja */
+.ficha { position: relative; display: grid; gap: 16px; }
+.ficha__linha { display: grid; gap: 16px 12px; align-items: start; }
+@media (min-width: 340px) { .ficha__linha { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); } }
+.campo { display: grid; gap: 7px; align-content: start; }
+.campo__rotulo { font-weight: 700; font-size: 15px; color: var(--papel); }
+.campo input {
+  width: 100%;
+  height: 54px;
+  padding: 0 14px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--tinta);
+  font-weight: 500;
+  font-size: 17px;
+  transition: border-color .2s, box-shadow .2s;
+}
+.campo input::placeholder { color: rgba(42, 59, 87, .5); }
+.campo input:focus { border-color: var(--ceu); box-shadow: 0 0 0 4px rgba(87, 202, 255, .32); outline: none; }
+.campo input[aria-invalid="true"] { border-color: var(--erro-claro); }
+@media (max-width: 379px) { .campo input { padding: 0 12px; font-size: 16px; } } /* 16 px é o mínimo para o iPhone não dar zoom no campo */
+.erro { display: flex; align-items: flex-start; gap: 7px; color: var(--erro-claro); font-weight: 600; font-size: 14px; line-height: 1.35; }
+.erro::before { content: "!"; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; background: var(--erro-claro); color: var(--tinta); font-size: 12px; font-weight: 800; flex: none; }
+.ficha .botao { margin-top: 4px; }
+.ficha__status { padding: 12px 14px; border-radius: 12px; background: #FBE9E7; color: #8C1D18; font-weight: 600; font-size: 15px; }
+.ficha__nota { font-size: 13px; line-height: 1.5; color: var(--texto-2); }
+.ficha__nota a { color: var(--papel); font-weight: 700; text-underline-offset: 3px; }
+.campo-robo { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+.pronto { display: grid; gap: 14px; justify-items: start; padding: clamp(26px, 5vw, 44px); border-radius: var(--raio-g); background: var(--papel); color: var(--tinta); box-shadow: 0 30px 80px -40px rgba(0, 0, 0, .65); }
+.pronto { scroll-margin-top: calc(var(--barra-h) + 24px); }
+.pronto:focus { outline: none; }
+.pronto__icone { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: var(--chama); color: var(--tinta); }
+.pronto__icone svg { width: 28px; height: 28px; }
+.pronto__titulo { font-family: var(--f-display); font-weight: 400; font-size: clamp(40px, 6vw, 60px); line-height: 1.1; text-transform: uppercase; text-wrap: balance; }
+.pronto__texto { color: var(--tinta-2); font-size: 17px; max-width: 40ch; }
+.pronto__teste { font-size: 13px; color: var(--chama-texto); font-weight: 600; }
+.pronto__mais { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 6px; }
+.pronto__mais a { font-weight: 700; font-size: 15px; text-decoration: underline 2px var(--chama); text-underline-offset: 5px; min-height: 40px; display: inline-flex; align-items: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .pronto:not([hidden]) { animation: subir .6s var(--ease) both; }
+}
+
+/* ---------- 404 ---------- */
+.perdido { min-height: 100svh; display: grid; place-items: center; padding: calc(var(--barra-h) + 40px) var(--margem) 64px; text-align: center; }
+.perdido__dentro { display: grid; gap: 18px; justify-items: center; max-width: 560px; }
+.perdido p:not(.rotulo) { color: var(--texto-2); font-size: 18px; }
+.perdido__acoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 8px; }
+
+/* ---------- celular e tablet em pé (abaixo de 900 px): tudo alinhado ao meio ----------
+   Pedido em 10/12: no celular, títulos, textos, botões, listas e fotos ficam no eixo do meio da tela; do computador
+   para cima segue o alinhamento à esquerda. A barra do topo não muda (a marca de um lado e o botão do outro) e o
+   botão de pausar do vídeo segue no canto. */
+@media (max-width: 899px) {
+  main, .rodape { text-align: center; }
+  .rotulo::after { content: ""; width: 28px; height: 2px; background: currentColor; flex: none; } /* traço dos dois lados */
+  .secao__topo, .semana__topo, .sobre__texto, .fechamento__lado, .destaque__corpo, .palco__cartao,
+  .cadastro__topo, .aviso, .pronto, .rodape__col, .lider { justify-items: center; }
+  .secao__topo, .heroi__conteudo, .heroi__texto, .secao__texto, .cadastro__corpo { margin-inline: auto; }
+  .secao__topo--linha { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .agenda__onde, .destaque__quando, .destaque__acoes, .dia__quando, .pronto__mais { justify-content: center; }
+  .campo input { text-align: center; }
+  .dia__quando::after { content: ""; width: 8px; flex: none; } /* do tamanho da bolinha: o texto fica no meio exato */
+  .heroi__texto, .secao__texto, .sobre__texto > p, .fechamento__lado p, .destaque__texto, .dia__texto, .cadastro__intro { text-wrap: balance; }
+  /* semana: a foto em cima e o texto embaixo, tudo no meio */
+  .agenda__lista { gap: 44px; }
+  .dia { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 8px; }
+  .dia__foto { grid-row: auto; width: clamp(160px, 45vw, 260px); margin-bottom: 8px; }
+  .dia__link { justify-self: center; }
+  /* posts: o da vez fica no meio, com os vizinhos espiando dos dois lados; embaixo, os pontos e as setas */
+  .carrossel { --item: clamp(250px, 72vw, 340px); }
+  .carrossel__trilho { padding-inline: calc((100% - var(--item)) / 2); scroll-padding-inline: 0; }
+  .carrossel__item { flex-basis: var(--item); scroll-snap-align: center; }
+  .carrossel__controles { justify-content: center; }
+  .carrossel__pontos { justify-content: center; margin-right: 0; }
+}
+/* os dois campos lado a lado com a mesma largura, para o par ficar no meio; abaixo de 360 px o WhatsApp segue mais
+   largo, senão o número de exemplo não cabe */
+@media (min-width: 360px) and (max-width: 899px) { .ficha__linha { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

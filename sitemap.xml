@@ -2,7 +2,18 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://elloeterno.com.br/</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-10</lastmod>
+    <image:image>
+      <image:loc>https://elloeterno.com.br/assets/img/og-ello.jpg</image:loc>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://elloeterno.com.br/cadastro/</loc>
+    <lastmod>2026-12-10</lastmod>
+  </url>
+  <url>
+    <loc>https://elloeterno.com.br/santa-ceia/</loc>
+    <lastmod>2026-12-03</lastmod>
     <image:image>
       <image:loc>https://elloeterno.com.br/assets/img/og-santa-ceia.jpg</image:loc>
     </image:image>

@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /integracoes/
+Disallow: /material/
 Disallow: /README.md
 
 Sitemap: https://elloeterno.com.br/sitemap.xml
