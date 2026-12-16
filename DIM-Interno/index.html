@@ -272,6 +272,7 @@ body::before{
       </div>
 
       <form id="form" novalidate>
+        <input type="text" id="site" name="site" class="sr" tabindex="-1" autocomplete="off" aria-hidden="true">
         <h2 class="group-title" id="g-dados">Dados pessoais</h2>
         <div class="group" role="group" aria-labelledby="g-dados" aria-describedby="dados-nota">
           <div class="row" data-field="nome">
@@ -338,13 +339,12 @@ body::before{
   </section>
 </main>
 
-<noscript><p style="position:fixed;bottom:0;left:0;right:0;padding:12px;background:#fff;color:#000;text-align:center;font:15px system-ui;z-index:9">Para enviar, ative o JavaScript ou <a href="https://docs.google.com/forms/d/e/1FAIpQLSeHlvDD2L-QlZ--6SeznQA3wLJaI-Mx4DUwxY-ZztIClU6qVg/viewform">abra o formulário no Google</a>.</p></noscript>
+<noscript><p style="position:fixed;bottom:0;left:0;right:0;padding:12px;background:#fff;color:#000;text-align:center;font:15px system-ui;z-index:9">Para enviar a inscrição, ative o JavaScript no navegador.</p></noscript>
 
 <script>
 (() => {
-  // Google Forms "INTEGRAÇÃO JANEIRO PROFÉTICO 2027": as respostas continuam caindo na mesma planilha
-  const FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSeHlvDD2L-QlZ--6SeznQA3wLJaI-Mx4DUwxY-ZztIClU6qVg/formResponse';
-  const ENTRY = { nome:'entry.1227039467', whats:'entry.1334566496', depto:'entry.35530043', dias:'entry.1800390812' };
+  // Script da planilha "EQUIPE - JANEIRO PROFÉTICO 2027" (dim-interno.gs): grava na aba Inscrições e avisa por e-mail
+  const APP_URL = 'https://script.google.com/macros/s/AKfycbxnY7wQp-2uw0dyig1VvJhV3vB4s2GJboRoGmtdW0crRVZPFmASMG5jKQV8OtYOxU30/exec';
   const DRAFT = 'dim-jp2027-rascunho';
   const FIELDS = ['nome', 'whats', 'depto'];
 
@@ -450,21 +450,16 @@ body::before{
 
     const nome = val('nome').replace(/\s+/g, ' ');
     const body = new URLSearchParams();
-    body.append(ENTRY.nome, nome);
-    body.append(ENTRY.whats, maskPhone(whats.value));
-    body.append(ENTRY.depto, val('depto'));
-    if (sel.length === dayInputs.length) body.append(ENTRY.dias, 'ESTAREI TODOS OS DIAS');
-    else if (sel.length === 1) body.append(ENTRY.dias, 'DIA ' + pad(sel[0]));
-    else { // vários dias: vão na opção "Outro" do Forms, como "DIA 01, DIA 03, DIA 05"
-      body.append(ENTRY.dias, '__other_option__');
-      body.append(ENTRY.dias + '.other_option_response', sel.map(d => 'DIA ' + pad(d)).join(', '));
-    }
-    body.append('fvv', '1'); body.append('pageHistory', '0');
+    body.append('nome', nome);
+    body.append('whats', maskPhone(whats.value));
+    body.append('depto', val('depto'));
+    body.append('dias', sel.join(','));          // ex.: "1,3,5"; a planilha escreve "01, 03, 05"
+    body.append('site', $('#site').value);       // campo escondido contra robôs
 
     setBusy(true);
     const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 15000);
     try {
-      await fetch(FORM_URL, { method: 'POST', mode: 'no-cors', body, signal: ctrl.signal });
+      await fetch(APP_URL, { method: 'POST', mode: 'no-cors', body, signal: ctrl.signal });
       const first = nome.split(' ')[0];
       const when = sel.length === dayInputs.length ? 'em todos os dias, de 1 a 12 de janeiro'
         : sel.length === 1 ? `no dia ${sel[0]} de janeiro` : `nos dias ${listDays(sel)} de janeiro`;
