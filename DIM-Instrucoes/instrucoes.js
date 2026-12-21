@@ -182,6 +182,7 @@
       this.tela.classList.remove('trocando');
       this.limpar();
       this.sujo = false;
+      this.sec.classList.remove('anima'); // parada, a lista de passos fica toda acesa para ler
     }
   }
 
