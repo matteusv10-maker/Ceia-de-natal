@@ -1,4 +1,4 @@
-/* DIM · Acompanhamento das decisões do Janeiro Profético 2027 (versão 2)
+/* DIM · Acompanhamento de novos membros da AD Brás (versão 3)
    Os dados ficam na planilha da equipe; esta página só conversa com o Apps Script
    do DIM. Tudo que vem da planilha entra na tela como texto (textContent), nunca
    como HTML, e nada além da sessão e do seu nome fica guardado no aparelho. */
@@ -19,6 +19,8 @@
   const DECISOES = ['Aceitei a Jesus', 'Me reconciliei', 'Quero ser membro'];
   const DECISAO_CURTA = { 'Aceitei a Jesus': 'Aceitou Jesus', 'Me reconciliei': 'Reconciliou', 'Quero ser membro': 'Quer ser membro' };
   const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'depto', 'resp', 'motivo', 'atendente', 'atualizado'];
+  // de onde a pessoa veio; por enquanto todas chegam pela página de decisões do Janeiro Profético
+  const ORIGEM_PADRAO = 'Janeiro Profético 2027';
   const LARGO = window.matchMedia('(min-width:1024px)');
   const largo = () => LARGO.matches;
 
@@ -191,7 +193,7 @@
   }
   function rotuloAcessivel(p) {
     return [p.nome, textoDias(p), concluida(p) ? proximoTexto(p) : 'próximo passo: ' + proximoTexto(p),
-      p.atendente ? 'com ' + p.atendente : 'ninguém acompanhando'].filter(Boolean).join(', ');
+      p.atendente ? 'atendimento com ' + p.atendente : 'sem ninguém atendendo'].filter(Boolean).join(', ');
   }
 
   /* ---------------- dados ---------------- */
@@ -201,6 +203,7 @@
     const o = { id: p.id, quando: typeof p.quando === 'number' && isFinite(p.quando) ? p.quando : null };
     CAMPOS_TEXTO.forEach(k => { o[k] = typeof p[k] === 'string' ? p[k] : ''; });
     if (!/^\d{10,11}$/.test(o.fone)) o.fone = '';
+    o.origem = typeof p.origem === 'string' && p.origem.trim() ? limpar(p.origem, 60) : ORIGEM_PADRAO;
     return o.nome ? o : null;
   }
   const achar = id => S.pessoas.find(p => p.id === id);
@@ -472,14 +475,14 @@
       vazio.hidden = false;
       if (!S.pessoas.length) {
         vazio.replaceChildren(icone('users'), h('h2', { text: 'Ninguém por aqui ainda' }),
-          h('p', { text: 'Quando alguém registrar a decisão pela página do Janeiro Profético, a pessoa aparece nesta lista.' }));
+          h('p', { text: 'Quando alguém registrar uma decisão, a pessoa aparece nesta lista.' }));
       } else if (S.busca.trim()) {
         vazio.replaceChildren(icone('search'), h('h2', { text: 'Ninguém encontrado' }),
           h('p', { text: 'Nenhum nome ou telefone com “' + S.busca.trim() + '”.' }),
           h('button', { type: 'button', class: 'btn-sec', 'data-acao': 'limpar-filtros', text: 'Limpar a busca' }));
       } else {
         vazio.replaceChildren(icone('user-check'), h('h2', { text: S.filtro === 'meus' ? 'Ninguém com você' : 'Todo mundo tem alguém' }),
-          h('p', { text: S.filtro === 'meus' ? 'Abra uma pessoa e toque em "Assumir" para acompanhar.' : 'Todas as pessoas já têm alguém da equipe acompanhando.' }),
+          h('p', { text: S.filtro === 'meus' ? 'Abra uma pessoa e toque em "Iniciar o atendimento" ou "Continuar o atendimento".' : 'Todas as pessoas já têm alguém da equipe atendendo.' }),
           h('button', { type: 'button', class: 'btn-sec', 'data-acao': 'limpar-filtros', text: 'Ver todos' }));
       }
       return;
@@ -529,7 +532,8 @@
 
   function linkWhats(p) {
     const quem = S.eu ? 'Aqui é ' + S.eu + ', da equipe de integração (DIM) da AD Brás.' : 'Aqui é da equipe de integração (DIM) da AD Brás.';
-    const msg = 'Olá, ' + primeiroNome(p.nome) + '! ' + quem + ' Ficamos muito felizes com a sua decisão no Janeiro Profético. Podemos conversar um pouquinho?';
+    const evento = p.origem ? ' no ' + p.origem.replace(/\s+\d{4}$/, '') : '';
+    const msg = 'Olá, ' + primeiroNome(p.nome) + '! ' + quem + ' Ficamos muito felizes com a sua decisão' + evento + '. Podemos conversar um pouquinho?';
     return 'https://wa.me/55' + p.fone + '?text=' + encodeURIComponent(msg);
   }
 
@@ -581,7 +585,7 @@
   function montarFicha(p) {
     const frag = document.createDocumentFragment();
     frag.append(h('div', { class: 'ficha-barra' }, [
-      h('button', { type: 'button', class: 'voltar', 'data-acao': 'fechar', 'data-foco': 'fechar' }, [icone('chevron-left'), S.aba === 'deps' ? 'Departamentos' : 'Pessoas']),
+      h('button', { type: 'button', class: 'voltar', 'data-acao': 'fechar', 'data-foco': 'fechar', 'aria-label': 'Voltar para ' + (S.aba === 'deps' ? 'Departamentos' : 'Pessoas') }, icone('chevron-left')),
       h('span', { class: 'ficha-barra-nome', 'aria-hidden': 'true', text: p.nome }),
     ]));
     const corpo = h('div', { class: 'ficha-corpo' });
@@ -589,7 +593,8 @@
     corpo.append(h('header', { class: 'pessoa-cab' }, [
       h('span', { class: 'av av-g', 'aria-hidden': 'true', text: iniciais(p.nome) }),
       h('h2', { id: 'ficha-nome', tabindex: '-1', text: p.nome }),
-      h('p', { class: 'pessoa-meta' }, [tagDecisao(p.decisao), p.quando ? h('span', { text: 'em ' + dataBr(p.quando) + ' · ' + textoDias(p) }) : null]),
+      h('p', { class: 'pessoa-meta' }, [tagDecisao(p.decisao), h('span', { class: 'tag tag-origem', text: p.origem })]),
+      p.quando ? h('p', { class: 'pessoa-data', text: 'Decidiu em ' + dataBr(p.quando) + ' · ' + textoDias(p) }) : null,
       p.whats ? h('p', { class: 'pessoa-fone', text: p.whats }) : null,
     ]));
     if (p.fone) {
@@ -620,31 +625,40 @@
       ]));
     }
 
-    // quem acompanha
+    // atendimento: qualquer pessoa da equipe continua o atendimento (mesmo que seja de outra) ou repassa
     const minha = !!S.eu && p.atendente === S.eu;
+    const possoAgir = !!S.eu && S.equipe.indexOf(S.eu) >= 0;
     const g = h('div', { class: 'g' });
     g.append(h('div', { class: 'celula' }, [
       p.atendente
-        ? h('span', { class: 'av', 'aria-hidden': 'true', text: iniciais(p.atendente) })
+        ? h('span', { class: 'av' + (minha ? ' av-eu' : ''), 'aria-hidden': 'true', text: iniciais(p.atendente) })
         : h('span', { class: 'av ninguem', 'aria-hidden': 'true' }, icone('circle-user')),
       h('span', { class: 'cel-txt' + (p.atendente ? '' : ' ninguem') }, p.atendente
-        ? [p.atendente, minha ? h('small', { text: 'Você' }) : null]
-        : 'Ninguém ainda'),
-      S.eu && !minha && S.equipe.indexOf(S.eu) >= 0
-        ? h('button', { type: 'button', class: 'pill', 'data-acao': 'assumir', 'data-foco': 'assumir', text: 'Assumir' })
-        : null,
+        ? [minha ? 'Você' : p.atendente, h('small', { text: 'está atendendo' })]
+        : ['Ninguém atendendo', h('small', { text: 'Esta pessoa ainda espera alguém da equipe' })]),
     ]));
-    if (S.equipe.length) {
-      const sel = h('select', { 'data-acao': 'atendente', 'data-foco': 'atend', 'aria-label': 'Trocar quem acompanha' });
-      sel.append(h('option', { value: '', text: 'Ninguém' }));
-      S.equipe.forEach(n => sel.append(h('option', { value: n, text: n })));
-      if (p.atendente && S.equipe.indexOf(p.atendente) < 0) sel.append(h('option', { value: p.atendente, disabled: true, text: p.atendente + ' (fora da equipe)' }));
-      sel.value = p.atendente;
-      g.append(h('label', { class: 'celula trocar' }, [icone('user-pen'), h('span', { class: 'cel-txt', text: p.atendente ? 'Passar para outra pessoa' : 'Escolher quem acompanha' }), icone('chevron-right', 'chev'), sel]));
-    } else {
-      g.append(h('p', { class: 'celula cel-txt ninguem', text: 'Para marcar quem acompanha, coloque os nomes da equipe na aba Equipe da planilha.' }));
+    if (possoAgir && !minha) {
+      g.append(h('button', { type: 'button', class: 'celula acao-linha', 'data-acao': 'assumir', 'data-foco': 'assumir' }, [
+        icone('user-check'),
+        h('span', { class: 'cel-txt', text: p.atendente ? 'Continuar o atendimento' : 'Iniciar o atendimento' }),
+        icone('chevron-right', 'chev'),
+      ]));
     }
-    corpo.append(h('h3', { class: 'g-rot', text: 'Quem acompanha' }), g);
+    const outros = S.equipe.filter(n => n !== p.atendente);
+    if (outros.length) {
+      const sel = h('select', { 'data-acao': 'atendente', 'data-foco': 'atend', 'aria-label': 'Repassar o atendimento para outra pessoa da equipe' });
+      sel.append(h('option', { value: '', disabled: true, text: 'Escolha quem vai atender' }));
+      outros.forEach(n => sel.append(h('option', { value: n, text: n })));
+      sel.value = '';
+      g.append(h('label', { class: 'celula trocar' }, [
+        icone('arrow-right-left'),
+        h('span', { class: 'cel-txt', text: p.atendente ? 'Repassar para outra pessoa' : 'Passar para alguém da equipe' }),
+        icone('chevron-right', 'chev'), sel,
+      ]));
+    } else if (!S.equipe.length) {
+      g.append(h('p', { class: 'celula cel-txt ninguem', text: 'Para marcar quem atende, coloque os nomes da equipe na aba Equipe da planilha.' }));
+    }
+    corpo.append(h('h3', { class: 'g-rot', text: 'Atendimento' }), g);
 
     // jornada: as perguntas da planilha, com a resposta à direita; toque para mudar
     const ol = h('ol', { class: 'g passos' });
@@ -797,7 +811,7 @@
 
   /* ---------------- salvar ---------------- */
 
-  function salvar(p, campo, para, desfazendo) {
+  function salvar(p, campo, para, desfazendo, msgOk) {
     const de = p[campo];
     if (de === para) return;
     if (S.equipe.length && S.equipe.indexOf(S.eu) < 0) {
@@ -817,7 +831,7 @@
         if (r.ok) {
           if (r.pessoa) trocar(r.pessoa);
           if (desfazendo) aviso('Mudança desfeita');
-          else aviso('Salvo', 'Desfazer', () => { const q = achar(id); if (q && q[campo] === para) salvar(q, campo, de, true); });
+          else aviso(msgOk || 'Salvo', 'Desfazer', () => { const q = achar(id); if (q && q[campo] === para) salvar(q, campo, de, true); });
         } else if (r.erro === 'conflito' && r.pessoa) {
           trocar(r.pessoa);
           aviso(msgDe(r, 'Alguém mudou isto agora. Veja como ficou.'), null, null, 5000);
@@ -1005,7 +1019,7 @@
       const acao = alvo.dataset.acao;
       if (acao === 'fechar') { pedirFechar(); return; }
       if (!p) return;
-      if (acao === 'assumir') { salvar(p, 'atendente', S.eu); return; }
+      if (acao === 'assumir') { salvar(p, 'atendente', S.eu, false, 'Agora você atende ' + primeiroNome(p.nome)); return; }
       if (acao === 'whats') {
         if (p.boas !== 'Sim') {
           const id = p.id;
@@ -1041,7 +1055,7 @@
       const t = e.target;
       const p = achar(S.aberta);
       if (!p) return;
-      if (t.dataset.acao === 'atendente') salvar(p, 'atendente', t.value);
+      if (t.dataset.acao === 'atendente') { if (t.value) salvar(p, 'atendente', t.value, false, 'Repassado para ' + curto(t.value)); }
       else if (t.dataset.texto) salvarTexto(t);
     });
     ficha.addEventListener('input', e => { if (e.target.dataset.texto) atualizarSujo(e.target); });
