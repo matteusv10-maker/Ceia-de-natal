@@ -1,4 +1,4 @@
-/* DIM · Acompanhamento das decisões do Janeiro Profético 2027
+/* DIM · Acompanhamento das decisões do Janeiro Profético 2027 (versão 2)
    Os dados ficam na planilha da equipe; esta página só conversa com o Apps Script
    do DIM. Tudo que vem da planilha entra na tela como texto (textContent), nunca
    como HTML, e nada além da sessão e do seu nome fica guardado no aparelho. */
@@ -11,7 +11,6 @@
   const API = 'https://script.google.com/macros/s/AKfycbyYuewClT9FY6T0VO71sqPufmBt4Gntc2aNPjSVuWWID_jbIWt77lBean4CbXif2ZKC/exec';
   const K_SESSAO = 'dim-acomp-sessao';
   const K_EU = 'dim-acomp-eu';
-  const K_MODO = 'dim-acomp-modo';
   const DIA = 864e5;
   const TOKEN_OK = /^\d{13}\.[0-9a-f]{32}\.[A-Za-z0-9_-]{43}$/;
   const ID_OK = /^[0-9a-f]{32}$/;
@@ -20,29 +19,31 @@
   const DECISOES = ['Aceitei a Jesus', 'Me reconciliei', 'Quero ser membro'];
   const DECISAO_CURTA = { 'Aceitei a Jesus': 'Aceitou Jesus', 'Me reconciliei': 'Reconciliou', 'Quero ser membro': 'Quer ser membro' };
   const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'depto', 'resp', 'motivo', 'atendente', 'atualizado'];
+  const LARGO = window.matchMedia('(min-width:1024px)');
+  const largo = () => LARGO.matches;
 
-  // A jornada segue as perguntas da planilha do DIM, nesta ordem
+  // As etapas seguem as perguntas da planilha do DIM, nesta ordem
   const ETAPAS = [
-    { k: 'novos', nome: 'Novos', falta: 'Falta: enviar as boas-vindas', tom: 'neutro' },
-    { k: 'aguardando', nome: 'Aguardando resposta', falta: 'Falta: saber se respondeu', tom: 'neutro' },
-    { k: 'conversa', nome: 'Em conversa', falta: 'Falta: saber se fica na AD Brás', tom: 'neutro' },
-    { k: 'encaminhar', nome: 'Encaminhar', falta: 'Falta: departamento e responsável', tom: 'neutro' },
-    { k: 'dep', nome: 'No departamento', falta: 'Jornada concluída', tom: 'ok' },
-    { k: 'nao', nome: 'Não ficaram', falta: 'Falta só o motivo, se ainda não tiver', tom: 'no' },
+    { k: 'novos', nome: 'Novos', enche: 0 },
+    { k: 'aguardando', nome: 'Aguardando resposta', enche: 0.25 },
+    { k: 'conversa', nome: 'Em conversa', enche: 0.5 },
+    { k: 'encaminhar', nome: 'Encaminhar ao departamento', enche: 0.75 },
+    { k: 'dep', nome: 'No departamento', enche: 1 },
+    { k: 'nao', nome: 'Não vão ficar', enche: -1 },
   ];
-  const PERGUNTAS = [
-    { k: 'boas', q: 'DIM enviou mensagem de boas-vindas?', tipo: 'simnao' },
-    { k: 'resposta', q: 'Obteve resposta da mensagem?', tipo: 'simnao' },
-    { k: 'fica', q: 'Ficará na AD Brás?', tipo: 'simnao' },
-    { k: 'depto', q: 'Qual o departamento de interesse?', tipo: 'depto', se: p => p.fica === 'Sim' },
-    { k: 'resp', q: 'Quem é o responsável no departamento?', tipo: 'texto', max: 80, dica: 'Nome de quem recebeu o contato', se: p => p.fica === 'Sim' },
-    { k: 'motivo', q: 'Se não ficará, qual o motivo?', tipo: 'texto', max: 300, dica: 'Escreva o motivo', se: p => p.fica === 'Não' },
+  const PASSOS = [
+    { k: 'boas', curto: 'Boas-vindas enviadas', q: 'O DIM já enviou a mensagem de boas-vindas?', tipo: 'simnao' },
+    { k: 'resposta', curto: 'Obteve resposta', q: 'A pessoa respondeu a mensagem?', tipo: 'simnao' },
+    { k: 'fica', curto: 'Ficará na AD Brás', q: 'A pessoa vai ficar na AD Brás?', tipo: 'simnao' },
+    { k: 'depto', curto: 'Departamento', q: 'Qual o departamento de interesse?', tipo: 'depto', se: p => p.fica === 'Sim' },
+    { k: 'resp', curto: 'Quem recebeu no departamento', q: 'Quem é o responsável no departamento?', tipo: 'texto', max: 80, dica: 'Nome de quem recebeu o contato', se: p => p.fica === 'Sim' },
+    { k: 'motivo', curto: 'Motivo', q: 'Se não vai ficar, qual o motivo?', tipo: 'texto', max: 300, dica: 'Escreva o motivo', se: p => p.fica === 'Não' },
   ];
 
   const S = {
-    token: '', eu: '', pessoas: [], equipe: [], deps: [], ultima: 0, offline: false,
-    aba: 'jornada', modo: 'etapas', filtro: 'todos', busca: '',
-    aberta: '', origem: '', carregando: false, pendentes: 0, salvando: {},
+    token: '', eu: '', pessoas: [], equipe: [], deps: [], curto: {}, ultima: 0, offline: false,
+    aba: 'pessoas', filtro: 'todos', busca: '',
+    aberta: '', editando: '', carregando: false, pendentes: 0, salvando: {},
     fila: Promise.resolve(), recarregarDepois: false,
   };
   const $ = id => document.getElementById(id);
@@ -69,23 +70,41 @@
     return e;
   }
 
-  const ICONES = {
-    check: ['M5 12.5l4.5 4.5L19 7'],
-    chat: ['M20.5 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.4A8.5 8.5 0 1 1 20.5 11.5z'],
-    fone: ['M6.6 3.5h2.6l1.6 4.4-2 1.3a12 12 0 0 0 5.9 5.9l1.3-2 4.4 1.6v2.6a1.8 1.8 0 0 1-1.9 1.8A16.5 16.5 0 0 1 4.7 5.4a1.8 1.8 0 0 1 1.9-1.9z'],
-    chev: ['M9 6l6 6-6 6'],
-  };
+  // ícones do sprite da página (Lucide e WhatsApp)
   function icone(nome, classe) {
     const s = document.createElementNS(NS, 'svg');
-    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('class', 'ic' + (classe ? ' ' + classe : ''));
     s.setAttribute('aria-hidden', 'true');
     s.setAttribute('focusable', 'false');
-    s.setAttribute('class', 'ic' + (classe ? ' ' + classe : ''));
-    ICONES[nome].forEach(d => {
-      const p = document.createElementNS(NS, 'path');
-      p.setAttribute('d', d);
-      s.appendChild(p);
-    });
+    const u = document.createElementNS(NS, 'use');
+    u.setAttribute('href', '#i-' + nome);
+    s.appendChild(u);
+    return s;
+  }
+
+  // ícone de etapa: círculo que enche conforme a pessoa avança
+  function iconeEtapa(k, classe) {
+    const et = ETAPAS.find(e => e.k === k);
+    const s = document.createElementNS(NS, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('class', 'etapa-ic t-' + k + (classe ? ' ' + classe : ''));
+    s.setAttribute('aria-hidden', 'true');
+    s.setAttribute('focusable', 'false');
+    const add = (tag, at) => { const el = document.createElementNS(NS, tag); for (const a in at) { if (at[a] != null) el.setAttribute(a, at[a]); } s.appendChild(el); return el; };
+    if (et.enche === 1 || et.enche === -1) {
+      add('circle', { cx: 12, cy: 12, r: 10, fill: 'currentColor' });
+      add('path', et.enche === 1
+        ? { d: 'M7.5 12.3l3 3 6-6.3', fill: 'none', stroke: '#fff', 'stroke-width': 2.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }
+        : { d: 'M8.5 8.5l7 7M15.5 8.5l-7 7', fill: 'none', stroke: '#fff', 'stroke-width': 2.4, 'stroke-linecap': 'round' });
+      return s;
+    }
+    add('circle', { cx: 12, cy: 12, r: 9.5, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-dasharray': et.enche === 0 ? '3.2 2.6' : null });
+    if (et.enche > 0) {
+      const a = et.enche * 2 * Math.PI;
+      const x = 12 + 5.5 * Math.sin(a);
+      const y = 12 - 5.5 * Math.cos(a);
+      add('path', { d: 'M12 12V6.5A5.5 5.5 0 ' + (et.enche > 0.5 ? 1 : 0) + ' 1 ' + x.toFixed(2) + ' ' + y.toFixed(2) + 'Z', fill: 'currentColor' });
+    }
     return s;
   }
 
@@ -106,6 +125,20 @@
     const n = String(nome || '').trim().split(/\s+/)[0] || '';
     return n.charAt(0).toUpperCase() + n.slice(1).toLowerCase();
   }
+  // nome curto de quem é da equipe ("Ana"; "Ana P." se houver duas Anas)
+  function apelidos(equipe) {
+    const m = {};
+    const conta = {};
+    equipe.forEach(n => { const f = primeiroNome(n); conta[f] = (conta[f] || 0) + 1; });
+    equipe.forEach(n => {
+      const partes = n.trim().split(/\s+/);
+      const f = primeiroNome(n);
+      m[n] = conta[f] > 1 && partes[1] ? f + ' ' + partes[1][0].toUpperCase() + '.' : f;
+    });
+    return m;
+  }
+  const curto = n => S.curto[n] || primeiroNome(n);
+
   function diasDesde(ms) {
     const a = new Date(ms); a.setHours(0, 0, 0, 0);
     const b = new Date(); b.setHours(0, 0, 0, 0);
@@ -135,38 +168,30 @@
     if (p.boas === 'Sim') return 'resposta';
     return 'boas';
   }
-  function rotuloFalta(p) {
+  function proximoTexto(p) {
     switch (falta(p)) {
       case 'boas': return 'Enviar boas-vindas';
       case 'resposta': return p.resposta === 'Não' ? 'Sem resposta: tentar de novo' : 'Ver se respondeu';
-      case 'fica': return 'Saber se fica';
-      case 'depto': return 'Escolher departamento';
-      case 'resp': return 'Anotar responsável';
+      case 'fica': return 'Perguntar se vai ficar';
+      case 'depto': return 'Escolher o departamento';
+      case 'resp': return 'Anotar quem recebeu';
       case 'motivo': return 'Anotar o motivo';
-      default: return '';
+      default: return p.fica === 'Não' ? 'Não vai ficar' : 'Em ' + p.depto;
     }
   }
   const concluida = p => falta(p) === '';
   const atrasado = p => !!p.quando && diasDesde(p.quando) >= 30 && !concluida(p);
   const porData = (a, b) => (a.quando || 0) - (b.quando || 0) || a.nome.localeCompare(b.nome, 'pt-BR');
   const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
+  const nomeEtapa = k => ETAPAS.find(e => e.k === k).nome;
 
   function tagDecisao(dec) {
     const i = DECISOES.indexOf(dec) + 1;
     return h('span', { class: 'tag dec-' + i, text: DECISAO_CURTA[dec] || dec || 'Sem decisão' });
   }
-  function avatarDe(nome) {
-    if (!nome) return h('span', { class: 'livre', text: 'Livre' });
-    return h('span', { class: 'avatar' + (nome === S.eu ? ' minha' : ''), title: nome, 'aria-hidden': 'true', text: iniciais(nome) });
-  }
-  function textoFalta(p) {
-    const r = rotuloFalta(p);
-    return r ? h('span', { class: 'falta' + (p.fica === 'Não' ? ' nao' : ''), text: r }) : h('span', { class: 'feito', text: 'Concluído' });
-  }
   function rotuloAcessivel(p) {
-    return [p.nome, DECISAO_CURTA[p.decisao] || p.decisao, textoDias(p),
-      rotuloFalta(p) ? 'falta: ' + rotuloFalta(p) : 'jornada concluída',
-      p.atendente ? 'com ' + p.atendente : 'sem atendente'].filter(Boolean).join(', ');
+    return [p.nome, textoDias(p), concluida(p) ? proximoTexto(p) : 'próximo passo: ' + proximoTexto(p),
+      p.atendente ? 'com ' + p.atendente : 'ninguém acompanhando'].filter(Boolean).join(', ');
   }
 
   /* ---------------- dados ---------------- */
@@ -189,6 +214,7 @@
     S.pessoas = (Array.isArray(r.pessoas) ? r.pessoas : []).map(normalizar).filter(Boolean);
     S.equipe = (Array.isArray(r.equipe) ? r.equipe : []).filter(n => typeof n === 'string' && n);
     S.deps = (Array.isArray(r.departamentos) ? r.departamentos : []).filter(n => typeof n === 'string' && n);
+    S.curto = apelidos(S.equipe);
     S.ultima = Date.now();
     S.offline = false;
   }
@@ -272,7 +298,7 @@
     lista.replaceChildren();
     S.equipe.forEach(n => {
       lista.append(h('button', { type: 'button', class: 'nome-op', 'data-nome': n, 'aria-current': n === S.eu ? 'true' : null }, [
-        h('span', { class: 'avatar', 'aria-hidden': 'true', text: iniciais(n) }),
+        h('span', { class: 'av', 'aria-hidden': 'true', text: iniciais(n) }),
         h('span', { class: 'nome-txt', text: n }),
         n === S.eu ? icone('check') : null,
       ]));
@@ -321,6 +347,7 @@
         aplicarDados(r);
         if (S.equipe.length && S.equipe.indexOf(S.eu) < 0) { mostrarQuem(); return; }
         render();
+        if (manual) aviso('Lista atualizada');
       } else if (manual) {
         aviso(msgDe(r, 'Não deu para atualizar agora.'));
       }
@@ -351,8 +378,9 @@
     if (S.offline) { el.textContent = 'Sem conexão. As mudanças só são salvas com internet.'; return; }
     if (!S.ultima) { el.textContent = ''; return; }
     const min = Math.floor((Date.now() - S.ultima) / 6e4);
-    el.textContent = 'Atualizado ' + (min < 1 ? 'agora' : min === 1 ? 'há 1 minuto' : 'há ' + min + ' minutos') + ' · ' +
-      S.pessoas.length + (S.pessoas.length === 1 ? ' pessoa' : ' pessoas');
+    const n = S.pessoas.length;
+    el.textContent = n + (n === 1 ? ' pessoa' : ' pessoas') + ' · atualizado ' +
+      (min < 1 ? 'agora' : min === 1 ? 'há 1 minuto' : 'há ' + min + ' minutos');
   }
 
   let avisoRelogio = 0;
@@ -365,7 +393,7 @@
     b.onclick = acaoFn ? () => { esconderAviso(); acaoFn(); } : null;
     a.classList.add('ver');
     clearTimeout(avisoRelogio);
-    avisoRelogio = setTimeout(esconderAviso, ms || (acaoTxt ? 6000 : 3400));
+    avisoRelogio = setTimeout(esconderAviso, ms || (acaoTxt ? 6000 : 3000));
   }
   function esconderAviso() { $('aviso').classList.remove('ver'); }
 
@@ -378,7 +406,6 @@
       const f = filtro || S.filtro;
       if (f === 'meus' && (!S.eu || p.atendente !== S.eu)) return false;
       if (f === 'livres' && p.atendente) return false;
-      if (f === 'atrasados' && !atrasado(p)) return false;
       if (q) {
         const nomeOk = semAcento(p.nome).indexOf(q) >= 0;
         const foneOk = qd.length >= 3 && p.fone.indexOf(qd) >= 0;
@@ -387,142 +414,115 @@
       return true;
     });
   }
+  const encaminhados = () => S.pessoas.filter(p => p.depto && p.fica !== 'Não');
 
   function render() {
     if (document.body.dataset.tela !== 'app') return;
-    const jornada = S.aba === 'jornada';
-    $('aba-jornada').setAttribute('aria-selected', String(jornada));
-    $('aba-deps').setAttribute('aria-selected', String(!jornada));
-    $('aba-jornada').tabIndex = jornada ? 0 : -1;
-    $('aba-deps').tabIndex = jornada ? -1 : 0;
-    $('painel-jornada').hidden = !jornada;
-    $('painel-deps').hidden = jornada;
-    if (jornada) renderJornada(); else renderDeps();
-    if (S.aberta) renderFicha();
+    const pessoas = S.aba === 'pessoas';
+    ['pessoas', 'deps'].forEach(a => {
+      const b = $('aba-' + a);
+      b.setAttribute('aria-selected', String(S.aba === a));
+      b.tabIndex = S.aba === a ? 0 : -1;
+    });
+    $('titulo').textContent = pessoas ? 'Pessoas' : 'Departamentos';
+    $('ferramentas').hidden = !pessoas;
+    $('painel-pessoas').hidden = !pessoas;
+    $('painel-deps').hidden = pessoas;
+    $('n-pessoas').textContent = String(S.pessoas.length);
+    $('n-deps').textContent = String(encaminhados().length);
+    if (pessoas) renderPessoas(); else renderDeps();
+    renderFicha();
     status();
   }
 
-  function renderJornada() {
-    document.querySelectorAll('[data-modo]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.modo === S.modo)));
+  // linha de pessoa: nome e próximo passo; dias e quem acompanha à direita
+  function linha(p, sub, subClasse) {
+    const minha = !!S.eu && p.atendente === S.eu;
+    const quem = p.atendente
+      ? h('span', { class: 'l-quem' + (minha ? ' minha' : ''), title: p.atendente }, [icone('circle-user'), h('span', { text: minha ? 'Você' : curto(p.atendente) })])
+      : h('span', { class: 'l-quem livre', text: 'Ninguém' });
+    return h('button', {
+      type: 'button', class: 'linha', 'data-id': p.id, 'aria-label': rotuloAcessivel(p),
+      'aria-current': largo() && S.aberta === p.id ? 'true' : null,
+    }, [
+      h('span', { class: 'av', 'aria-hidden': 'true', text: iniciais(p.nome) }),
+      h('span', { class: 'l-txt' }, [
+        h('span', { class: 'l-nome', text: p.nome }),
+        h('span', { class: 'l-sub' + (subClasse ? ' ' + subClasse : ''), text: sub }),
+      ]),
+      h('span', { class: 'l-dir' }, [
+        p.quando ? h('span', { class: 'l-dias' + (atrasado(p) ? ' atraso' : ''), text: textoDias(p) }) : null,
+        quem,
+      ]),
+      icone('chevron-right', 'chev'),
+    ]);
+  }
+
+  function renderPessoas() {
     document.querySelectorAll('[data-filtro]').forEach(b => {
       b.setAttribute('aria-pressed', String(b.dataset.filtro === S.filtro));
-      b.querySelector('.n').textContent = String(visiveis(b.dataset.filtro).length);
+      const n = b.querySelector('.n');
+      if (n) n.textContent = String(visiveis(b.dataset.filtro).length);
     });
     const lista = visiveis();
     const vazio = $('vazio');
-    const quadro = $('quadro');
-    const listaEl = $('lista');
+    const el = $('lista');
     if (!lista.length) {
-      quadro.hidden = true;
-      listaEl.hidden = true;
+      el.replaceChildren();
       vazio.hidden = false;
       if (!S.pessoas.length) {
-        vazio.replaceChildren(h('h2', { text: 'Nenhuma decisão ainda' }),
-          h('p', { text: 'Assim que alguém registrar a decisão pela página do Janeiro Profético, a pessoa aparece aqui.' }));
+        vazio.replaceChildren(icone('users'), h('h2', { text: 'Ninguém por aqui ainda' }),
+          h('p', { text: 'Quando alguém registrar a decisão pela página do Janeiro Profético, a pessoa aparece nesta lista.' }));
+      } else if (S.busca.trim()) {
+        vazio.replaceChildren(icone('search'), h('h2', { text: 'Ninguém encontrado' }),
+          h('p', { text: 'Nenhum nome ou telefone com “' + S.busca.trim() + '”.' }),
+          h('button', { type: 'button', class: 'btn-sec', 'data-acao': 'limpar-filtros', text: 'Limpar a busca' }));
       } else {
-        vazio.replaceChildren(h('h2', { text: 'Ninguém encontrado' }),
-          h('p', { text: S.busca ? 'Nenhum nome ou telefone com “' + S.busca.trim() + '” neste filtro.' : 'Ninguém neste filtro agora.' }),
+        vazio.replaceChildren(icone('user-check'), h('h2', { text: S.filtro === 'meus' ? 'Ninguém com você' : 'Todo mundo tem alguém' }),
+          h('p', { text: S.filtro === 'meus' ? 'Abra uma pessoa e toque em "Assumir" para acompanhar.' : 'Todas as pessoas já têm alguém da equipe acompanhando.' }),
           h('button', { type: 'button', class: 'btn-sec', 'data-acao': 'limpar-filtros', text: 'Ver todos' }));
       }
       return;
     }
     vazio.hidden = true;
-    if (S.modo === 'lista') {
-      quadro.hidden = true;
-      listaEl.hidden = false;
-      renderLista(lista);
-    } else {
-      listaEl.hidden = true;
-      quadro.hidden = false;
-      renderQuadro(lista);
-    }
-  }
-
-  function cartao(p) {
-    const meta = h('span', { class: 'card-meta' }, [tagDecisao(p.decisao), p.quando ? h('span', { text: textoDias(p) }) : null]);
-    if (atrasado(p)) meta.append(h('span', { class: 'tag tag-atraso', text: '30+ dias' }));
-    return h('button', { type: 'button', class: 'card', 'data-id': p.id, 'aria-label': rotuloAcessivel(p) }, [
-      h('span', { class: 'card-nome', text: p.nome }),
-      meta,
-      h('span', { class: 'card-pe' }, [textoFalta(p), avatarDe(p.atendente)]),
-    ]);
-  }
-
-  function renderQuadro(lista) {
-    const quadro = $('quadro');
-    const x = quadro.scrollLeft;
-    const colunas = ETAPAS.map(et => {
-      const doGrupo = lista.filter(p => etapa(p) === et.k).sort(porData);
-      const cards = h('div', { class: 'cards' });
-      if (doGrupo.length) doGrupo.forEach(p => cards.append(cartao(p)));
-      else cards.append(h('p', { class: 'vazio-col', text: 'Ninguém aqui' }));
-      return h('section', { class: 'coluna tom-' + et.tom, 'aria-labelledby': 'col-' + et.k }, [
-        h('div', { class: 'col-cab' }, [
-          h('span', { class: 'ponto', 'aria-hidden': 'true' }),
-          h('h2', { id: 'col-' + et.k, text: et.nome }),
-          h('span', { class: 'qtd', text: String(doGrupo.length), 'aria-label': doGrupo.length + (doGrupo.length === 1 ? ' pessoa' : ' pessoas') }),
-        ]),
-        h('p', { class: 'col-falta', text: et.falta }),
-        cards,
-      ]);
-    });
-    quadro.replaceChildren(...colunas);
-    quadro.scrollLeft = x;
-  }
-
-  function linha(p, sub) {
-    return h('button', { type: 'button', class: 'linha', 'data-id': p.id, 'aria-label': rotuloAcessivel(p) }, [
-      h('span', { class: 'linha-txt' }, [h('span', { class: 'linha-nome', text: p.nome }), h('span', { class: 'linha-sub' }, sub)]),
-      avatarDe(p.atendente),
-      icone('chev', 'chev'),
-    ]);
-  }
-
-  function renderLista(lista) {
     const blocos = [];
     ETAPAS.forEach(et => {
       const doGrupo = lista.filter(p => etapa(p) === et.k).sort(porData);
       if (!doGrupo.length) return;
-      blocos.push(h('h2', { class: 'grupo-titulo tom-' + et.tom }, [
-        h('span', { class: 'ponto', 'aria-hidden': 'true' }), h('span', { text: et.nome }), h('span', { text: String(doGrupo.length) }),
+      blocos.push(h('h2', { class: 'sec' }, [
+        iconeEtapa(et.k), h('span', { class: 'sec-txt', text: et.nome }),
+        h('span', { class: 'sec-n', text: String(doGrupo.length), 'aria-label': doGrupo.length + (doGrupo.length === 1 ? ' pessoa' : ' pessoas') }),
       ]));
       const g = h('div', { class: 'grupo' });
-      doGrupo.forEach(p => g.append(linha(p, [
-        tagDecisao(p.decisao),
-        p.quando ? h('span', { text: textoDias(p) }) : null,
-        atrasado(p) ? h('span', { class: 'tag tag-atraso', text: '30+ dias' }) : null,
-        textoFalta(p),
-      ])));
+      doGrupo.forEach(p => g.append(linha(p, proximoTexto(p), concluida(p) ? (et.k === 'dep' ? 'feito' : '') : '')));
       blocos.push(g);
     });
-    $('lista').replaceChildren(...blocos);
+    el.replaceChildren(...blocos);
   }
 
   function renderDeps() {
-    const encaminhados = S.pessoas.filter(p => p.depto && p.fica !== 'Não');
-    const semResp = encaminhados.filter(p => !p.resp).length;
-    const topo = $('deps-topo');
-    topo.replaceChildren(
-      h('b', { text: encaminhados.length + (encaminhados.length === 1 ? ' pessoa encaminhada' : ' pessoas encaminhadas') }),
-      semResp ? ' · ' + semResp + ' sem responsável anotado' : encaminhados.length ? ' · todas com responsável' : ' · quem escolher um departamento aparece aqui');
+    const enc = encaminhados();
+    const semResp = enc.filter(p => !p.resp).length;
+    $('deps-topo').textContent = enc.length
+      ? enc.length + (enc.length === 1 ? ' pessoa encaminhada' : ' pessoas encaminhadas') + (semResp ? ' · ' + semResp + ' sem responsável anotado' : ' · todas com responsável')
+      : 'Quem escolher um departamento aparece aqui.';
     const nomes = S.deps.slice();
-    encaminhados.forEach(p => { if (nomes.indexOf(p.depto) < 0) nomes.push(p.depto); });
-    const cartoes = nomes.map(dep => {
-      const doDep = encaminhados.filter(p => p.depto === dep).sort(porNome);
-      const sec = h('section', { class: 'dep' + (doDep.length ? '' : ' zero'), 'aria-label': dep });
-      sec.append(h('div', { class: 'dep-cab' }, [h('h2', { text: dep }), h('span', { class: 'qtd', text: String(doDep.length) })]));
-      if (!doDep.length) {
-        sec.append(h('p', { class: 'dep-vazio', text: 'Ninguém encaminhado ainda' }));
-      } else {
-        doDep.forEach(p => sec.append(linha(p, [
-          p.resp ? h('span', { class: 'resp-ok', text: 'Responsável: ' + p.resp }) : h('span', { class: 'falta', text: 'Falta anotar o responsável' }),
-        ])));
-      }
-      return sec;
+    enc.forEach(p => { if (nomes.indexOf(p.depto) < 0) nomes.push(p.depto); });
+    const blocos = [];
+    const vazios = [];
+    nomes.forEach(dep => {
+      const doDep = enc.filter(p => p.depto === dep).sort(porNome);
+      if (!doDep.length) { vazios.push(dep); return; }
+      blocos.push(h('h2', { class: 'sec' }, [h('span', { class: 'sec-txt', text: dep }), h('span', { class: 'sec-n', text: String(doDep.length) })]));
+      const g = h('div', { class: 'grupo' });
+      doDep.forEach(p => g.append(p.resp ? linha(p, 'Recebido por ' + p.resp, '') : linha(p, 'Falta anotar quem recebeu', 'falta')));
+      blocos.push(g);
     });
-    // departamentos com gente primeiro, na ordem da planilha
-    cartoes.sort((a, b) => Number(a.classList.contains('zero')) - Number(b.classList.contains('zero')));
-    $('deps').replaceChildren(...cartoes);
+    if (vazios.length) {
+      blocos.push(h('h2', { class: 'sec' }, [h('span', { class: 'sec-txt', text: 'Ainda sem ninguém' })]));
+      blocos.push(h('div', { class: 'grupo' }, h('p', { class: 'sem-ninguem', text: vazios.join(', ') })));
+    }
+    $('deps').replaceChildren(...blocos);
   }
 
   /* ---------------- ficha da pessoa ---------------- */
@@ -533,19 +533,21 @@
     return 'https://wa.me/55' + p.fone + '?text=' + encodeURIComponent(msg);
   }
 
-  function controle(p, q) {
+  // controles de uma pergunta; "onde" separa o cartão do próximo passo da linha aberta
+  function controle(p, q, onde) {
+    const rot = 'q-' + onde + '-' + q.k;
     if (q.tipo === 'simnao') {
-      return h('div', { class: 'simnao', role: 'group', 'aria-labelledby': 'q-' + q.k }, SIM_NAO.map(v =>
+      return h('div', { class: 'simnao', role: 'group', 'aria-labelledby': rot }, SIM_NAO.map(v =>
         h('button', {
           type: 'button', class: 'op ' + (v === 'Sim' ? 'op-sim' : 'op-nao'), 'aria-pressed': String(p[q.k] === v),
-          'data-campo': q.k, 'data-valor': v, 'data-foco': 'op-' + q.k + '-' + v, text: v,
+          'data-campo': q.k, 'data-valor': v, 'data-foco': onde + '-' + q.k + '-' + v, text: v,
         })));
     }
     if (q.tipo === 'depto') {
-      const g = h('div', { class: 'deps-ops', role: 'group', 'aria-labelledby': 'q-' + q.k });
+      const g = h('div', { class: 'deps-ops', role: 'group', 'aria-labelledby': rot });
       S.deps.forEach((d, i) => g.append(h('button', {
         type: 'button', class: 'dep-op', 'aria-pressed': String(p.depto === d),
-        'data-campo': 'depto', 'data-valor': d, 'data-foco': 'dep-' + i, text: d,
+        'data-campo': 'depto', 'data-valor': d, 'data-foco': onde + '-dep-' + i, text: d,
       })));
       // valor escrito direto na planilha, fora da lista: aparece, mas não se escolhe por aqui
       if (p.depto && S.deps.indexOf(p.depto) < 0) g.append(h('span', { class: 'dep-op fora', 'aria-pressed': 'true', text: p.depto }));
@@ -554,78 +556,117 @@
     const multi = q.k === 'motivo';
     const campo = h(multi ? 'textarea' : 'input', {
       type: multi ? null : 'text', rows: multi ? '2' : null, maxlength: q.max, placeholder: q.dica,
-      'data-texto': q.k, 'data-foco': 'txt-' + q.k, 'aria-labelledby': 'q-' + q.k,
+      'data-texto': q.k, 'data-foco': onde + '-txt-' + q.k, 'aria-labelledby': rot,
       autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'done',
     });
     campo.value = p[q.k];
     return h('div', { class: 'texto' }, [
       campo,
-      h('button', { type: 'button', class: 'pill', 'data-acao': 'salvar-texto', 'data-alvo': q.k, 'data-foco': 'salvar-' + q.k, hidden: true, text: 'Salvar' }),
+      h('button', { type: 'button', class: 'btn-salvar', 'data-acao': 'salvar-texto', 'data-alvo': q.k, 'data-foco': onde + '-salvar-' + q.k, disabled: true, text: 'Salvar' }),
     ]);
+  }
+
+  function valorPasso(p, q) {
+    if (q.tipo === 'simnao') return p[q.k];
+    return p[q.k];
+  }
+  function iconePasso(p, q, agora) {
+    if (agora) return iconeEtapa(etapa(p), 'p-ic agora');
+    const v = p[q.k];
+    if (!v) return icone('circle-dashed', 'p-ic pend');
+    if (q.tipo === 'simnao' && v === 'Não') return icone('circle-x', 'p-ic nao');
+    return icone('circle-check', 'p-ic sim');
   }
 
   function montarFicha(p) {
     const frag = document.createDocumentFragment();
     frag.append(h('div', { class: 'ficha-barra' }, [
-      h('span', { class: 'pega', 'aria-hidden': 'true' }),
-      h('button', { type: 'button', class: 'fechar', 'data-acao': 'fechar', 'data-foco': 'fechar', text: 'Fechar' }),
+      h('button', { type: 'button', class: 'voltar', 'data-acao': 'fechar', 'data-foco': 'fechar' }, [icone('chevron-left'), S.aba === 'deps' ? 'Departamentos' : 'Pessoas']),
+      h('span', { class: 'ficha-barra-nome', 'aria-hidden': 'true', text: p.nome }),
     ]));
     const corpo = h('div', { class: 'ficha-corpo' });
-    corpo.append(h('header', { class: 'ficha-cab' }, [
+
+    corpo.append(h('header', { class: 'pessoa-cab' }, [
+      h('span', { class: 'av av-g', 'aria-hidden': 'true', text: iniciais(p.nome) }),
       h('h2', { id: 'ficha-nome', tabindex: '-1', text: p.nome }),
-      h('p', { class: 'ficha-meta' }, [tagDecisao(p.decisao), p.quando ? h('span', { text: 'Decidiu em ' + dataBr(p.quando) + ' · ' + textoDias(p) }) : null]),
-      p.whats ? h('p', { class: 'ficha-fone', text: p.whats }) : null,
+      h('p', { class: 'pessoa-meta' }, [tagDecisao(p.decisao), p.quando ? h('span', { text: 'em ' + dataBr(p.quando) + ' · ' + textoDias(p) }) : null]),
+      p.whats ? h('p', { class: 'pessoa-fone', text: p.whats }) : null,
     ]));
     if (p.fone) {
       corpo.append(h('div', { class: 'acoes' }, [
-        h('a', { class: 'btn-wa', href: linkWhats(p), target: '_blank', rel: 'noopener noreferrer', 'data-acao': 'whats', 'data-foco': 'wa' }, [icone('chat'), 'WhatsApp']),
-        h('a', { class: 'btn-tel', href: 'tel:+55' + p.fone, 'data-foco': 'tel' }, [icone('fone'), 'Ligar']),
+        h('a', { class: 'acao acao-wa', href: linkWhats(p), target: '_blank', rel: 'noopener noreferrer', 'data-acao': 'whats', 'data-foco': 'wa' }, [icone('whatsapp'), 'WhatsApp']),
+        h('a', { class: 'acao', href: 'tel:+55' + p.fone, 'data-foco': 'tel' }, [icone('phone'), 'Ligar']),
       ]));
     }
 
-    // quem está atendendo
+    // próximo passo: só a pergunta que falta, em destaque
+    const prox = falta(p);
+    if (prox) {
+      const q = PASSOS.find(x => x.k === prox);
+      corpo.append(h('section', { class: 'proximo', 'aria-label': 'Próximo passo', 'aria-busy': S.salvando[p.id + '|' + q.k] ? 'true' : null }, [
+        h('p', { class: 'proximo-rot' }, [iconeEtapa(etapa(p)), 'Próximo passo']),
+        h('h3', { class: 'proximo-q', id: 'q-prox-' + q.k, text: q.q }),
+        prox === 'resposta' && p.resposta === 'Não' ? h('p', { class: 'proximo-dica', text: 'Ainda sem resposta. Vale tentar de novo pelo WhatsApp ou ligar.' }) : null,
+        controle(p, q, 'prox'),
+      ]));
+    } else {
+      const nao = p.fica === 'Não';
+      corpo.append(h('section', { class: 'proximo feito' + (nao ? ' nao' : '') }, [
+        icone(nao ? 'circle-x' : 'circle-check'),
+        h('div', null, [
+          h('b', { text: nao ? 'Não vai ficar na AD Brás' : 'Jornada concluída' }),
+          h('span', { text: nao ? p.motivo : 'Em ' + p.depto + ', recebido por ' + p.resp }),
+        ]),
+      ]));
+    }
+
+    // quem acompanha
     const minha = !!S.eu && p.atendente === S.eu;
     const g = h('div', { class: 'g' });
-    g.append(h('div', { class: 'atend' }, [
+    g.append(h('div', { class: 'celula' }, [
       p.atendente
-        ? h('span', { class: 'avatar' + (minha ? ' minha' : ''), 'aria-hidden': 'true', text: iniciais(p.atendente) })
-        : h('span', { class: 'avatar ninguem', 'aria-hidden': 'true', text: '?' }),
-      h('span', { class: 'atend-nome' + (p.atendente ? '' : ' ninguem'), text: p.atendente ? p.atendente + (minha ? ' (você)' : '') : 'Ninguém ainda' }),
+        ? h('span', { class: 'av', 'aria-hidden': 'true', text: iniciais(p.atendente) })
+        : h('span', { class: 'av ninguem', 'aria-hidden': 'true' }, icone('circle-user')),
+      h('span', { class: 'cel-txt' + (p.atendente ? '' : ' ninguem') }, p.atendente
+        ? [p.atendente, minha ? h('small', { text: 'Você' }) : null]
+        : 'Ninguém ainda'),
       S.eu && !minha && S.equipe.indexOf(S.eu) >= 0
         ? h('button', { type: 'button', class: 'pill', 'data-acao': 'assumir', 'data-foco': 'assumir', text: 'Assumir' })
         : null,
     ]));
     if (S.equipe.length) {
-      const sel = h('select', { 'data-acao': 'atendente', 'data-foco': 'atend', 'aria-label': 'Trocar quem está atendendo' });
-      sel.append(h('option', { value: '', text: 'Ninguém atendendo' }));
+      const sel = h('select', { 'data-acao': 'atendente', 'data-foco': 'atend', 'aria-label': 'Trocar quem acompanha' });
+      sel.append(h('option', { value: '', text: 'Ninguém' }));
       S.equipe.forEach(n => sel.append(h('option', { value: n, text: n })));
       if (p.atendente && S.equipe.indexOf(p.atendente) < 0) sel.append(h('option', { value: p.atendente, disabled: true, text: p.atendente + ' (fora da equipe)' }));
       sel.value = p.atendente;
-      g.append(h('label', { class: 'trocar' }, [h('span', { text: p.atendente ? 'Passar para outra pessoa' : 'Escolher quem atende' }), icone('chev', 'chev'), sel]));
+      g.append(h('label', { class: 'celula trocar' }, [icone('user-pen'), h('span', { class: 'cel-txt', text: p.atendente ? 'Passar para outra pessoa' : 'Escolher quem acompanha' }), icone('chevron-right', 'chev'), sel]));
     } else {
-      g.append(h('p', { class: 'atend-dica', text: 'Para marcar quem atende, coloque os nomes da equipe na aba Equipe da planilha.' }));
+      g.append(h('p', { class: 'celula cel-txt ninguem', text: 'Para marcar quem acompanha, coloque os nomes da equipe na aba Equipe da planilha.' }));
     }
-    corpo.append(h('h3', { class: 'g-titulo', text: 'Em atendimento por' }), g);
+    corpo.append(h('h3', { class: 'g-rot', text: 'Quem acompanha' }), g);
 
-    // jornada: as perguntas da planilha, com a próxima destacada
-    const ol = h('ol', { class: 'passos' });
-    const prox = falta(p);
-    let n = 0;
-    PERGUNTAS.forEach(q => {
+    // jornada: as perguntas da planilha, com a resposta à direita; toque para mudar
+    const ol = h('ol', { class: 'g passos' });
+    PASSOS.forEach(q => {
       if (q.se && !q.se(p)) return;
-      n++;
-      const feito = !!p[q.k];
-      const atual = prox === q.k;
-      const corpoP = h('div', { class: 'passo-corpo' }, [h('p', { class: 'pergunta', id: 'q-' + q.k, text: q.q })]);
-      if (atual) corpoP.append(h('span', { class: 'tag-falta', text: 'Falta responder' }));
-      corpoP.append(controle(p, q));
-      ol.append(h('li', {
-        class: 'passo' + (feito ? ' respondido' : '') + (atual ? ' atual' : ''),
-        'aria-busy': S.salvando[p.id + '|' + q.k] ? 'true' : null,
-      }, [h('span', { class: 'marca-p', 'aria-hidden': 'true' }, feito ? icone('check') : String(n)), corpoP]));
+      const agora = q.k === prox;
+      const aberto = !agora && S.editando === q.k;
+      const v = valorPasso(p, q);
+      const li = h('li', { class: 'passo', 'aria-busy': S.salvando[p.id + '|' + q.k] ? 'true' : null });
+      li.append(h('button', {
+        type: 'button', class: 'passo-btn', 'data-editar': q.k, 'data-foco': 'passo-' + q.k,
+        'aria-expanded': agora ? null : String(aberto),
+      }, [
+        iconePasso(p, q, agora),
+        h('span', { class: 'p-txt', id: 'q-ed-' + q.k, text: q.curto }),
+        h('span', { class: 'p-val' + (agora ? ' agora' : ''), text: agora ? 'Agora' : v || 'Sem resposta' }),
+        agora ? null : icone('chevron-right', 'chev'),
+      ]));
+      if (aberto) li.append(h('div', { class: 'passo-editor' }, controle(p, q, 'ed')));
+      ol.append(li);
     });
-    if (!p.fica) ol.append(h('li', { class: 'passo dica', text: 'Depois de marcar se fica na AD Brás, aparecem as perguntas do departamento ou do motivo.' }));
-    corpo.append(h('h3', { class: 'g-titulo', text: 'Jornada' }), ol);
+    corpo.append(h('h3', { class: 'g-rot', text: 'Jornada' }), ol);
     if (p.atualizado) corpo.append(h('p', { class: 'ficha-rodape', text: 'Última mudança: ' + p.atualizado }));
     frag.append(corpo);
     return frag;
@@ -633,6 +674,10 @@
 
   function renderFicha() {
     const f = $('ficha');
+    if (!S.aberta) {
+      if (largo()) f.replaceChildren(h('div', { class: 'ficha-vazia' }, [icone('users'), h('p', { text: 'Escolha uma pessoa na lista para ver a jornada dela.' })]));
+      return;
+    }
     const p = achar(S.aberta);
     if (!p) { aviso('Esta pessoa não está mais na lista.'); pedirFechar(); return; }
     // guarda o que está sendo digitado e onde estava o foco
@@ -643,6 +688,7 @@
     const rolagem = f.scrollTop;
     f.replaceChildren(montarFicha(p));
     f.scrollTop = rolagem;
+    f.querySelectorAll('[data-texto]').forEach(atualizarSujo);
     if (foco) {
       const alvo = f.querySelector('[data-foco="' + CSS.escape(foco) + '"]');
       if (alvo) {
@@ -656,22 +702,25 @@
   function abrirFicha(id) {
     if (!achar(id)) return;
     fecharMenu();
+    const trocando = !!S.aberta;
     S.aberta = id;
-    S.origem = id;
-    renderFicha();
+    S.editando = '';
     const f = $('ficha');
-    const fundo = $('ficha-fundo');
-    f.hidden = false;
-    fundo.hidden = false;
     f.scrollTop = 0;
-    requestAnimationFrame(() => { f.classList.add('aberta'); fundo.classList.add('aberto'); });
-    document.body.classList.add('travado');
-    try { history.pushState({ ficha: id }, ''); } catch (e) { /* sem histórico */ }
-    setTimeout(() => { const t = $('ficha-nome'); if (t) t.focus({ preventScroll: true }); }, 60);
+    render();
+    if (!largo()) {
+      f.classList.add('aberta');
+      f.setAttribute('role', 'dialog');
+      f.setAttribute('aria-modal', 'true');
+      document.body.classList.add('travado');
+      document.body.dataset.ficha = 'aberta';
+      if (!trocando) { try { history.pushState({ ficha: id }, ''); } catch (e) { /* sem histórico */ } }
+    }
+    setTimeout(() => { const t = $('ficha-nome'); if (t) t.focus({ preventScroll: true }); }, largo() ? 0 : 80);
   }
 
   function pedirFechar() {
-    if (history.state && history.state.ficha) history.back(); // o botão voltar do celular também fecha
+    if (!largo() && history.state && history.state.ficha) history.back(); // o voltar do celular também fecha
     else fecharFicha();
   }
 
@@ -680,21 +729,47 @@
     // texto digitado e não salvo é salvo antes de fechar
     const a = document.activeElement;
     if (a && a.dataset && a.dataset.texto && $('ficha').contains(a)) salvarTexto(a);
+    const origem = S.aberta;
     S.aberta = '';
+    S.editando = '';
     const f = $('ficha');
-    const fundo = $('ficha-fundo');
-    f.classList.remove('aberta');
-    fundo.classList.remove('aberto');
+    f.classList.remove('aberta', 'rolou');
+    f.removeAttribute('role');
+    f.removeAttribute('aria-modal');
     document.body.classList.remove('travado');
-    setTimeout(() => { if (!S.aberta) { f.hidden = true; fundo.hidden = true; f.replaceChildren(); } }, semAnimacao ? 0 : 340);
-    if (S.origem) {
-      const volta = document.querySelector('[data-id="' + CSS.escape(S.origem) + '"]');
+    delete document.body.dataset.ficha;
+    if (largo()) render();
+    else setTimeout(() => { if (!S.aberta) f.replaceChildren(); }, semAnimacao ? 0 : 360);
+    if (document.body.dataset.tela === 'app') {
+      const volta = document.querySelector('.linha[data-id="' + CSS.escape(origem) + '"]');
       if (volta) volta.focus({ preventScroll: true });
     }
   }
 
-  // mantém o Tab dentro da ficha aberta
+  // passou de celular para computador (ou o contrário) com a ficha aberta
+  function ajustarLargura() {
+    const f = $('ficha');
+    if (largo()) {
+      f.classList.remove('aberta');
+      f.removeAttribute('role');
+      f.removeAttribute('aria-modal');
+      document.body.classList.remove('travado');
+      delete document.body.dataset.ficha;
+    } else if (S.aberta) {
+      f.classList.add('aberta');
+      f.setAttribute('role', 'dialog');
+      f.setAttribute('aria-modal', 'true');
+      document.body.classList.add('travado');
+      document.body.dataset.ficha = 'aberta';
+    } else {
+      f.replaceChildren();
+    }
+    render();
+  }
+
+  // mantém o Tab dentro da ficha aberta no celular
   function prenderFoco(e) {
+    if (largo()) return;
     const itens = Array.from($('ficha').querySelectorAll('button, a[href], input, textarea, select, [tabindex="0"]'))
       .filter(el => !el.hidden && !el.disabled && el.offsetParent !== null);
     if (!itens.length) return;
@@ -708,7 +783,7 @@
     const p = achar(S.aberta);
     const botao = campo.parentElement && campo.parentElement.querySelector('[data-acao="salvar-texto"]');
     if (!p || !botao) return;
-    botao.hidden = limpar(campo.value, campo.maxLength > 0 ? campo.maxLength : 400) === p[campo.dataset.texto];
+    botao.disabled = limpar(campo.value, campo.maxLength > 0 ? campo.maxLength : 400) === p[campo.dataset.texto];
   }
 
   function salvarTexto(campo) {
@@ -732,6 +807,7 @@
     const id = p.id;
     const chave = id + '|' + campo;
     p[campo] = para; // a tela já mostra a mudança; se não salvar, volta
+    if (S.editando === campo) S.editando = '';
     S.pendentes++;
     S.salvando[chave] = (S.salvando[chave] || 0) + 1;
     render();
@@ -778,12 +854,15 @@
   }
   function abrirMenu() {
     const m = $('menu-eu');
-    m.replaceChildren();
-    const quem = h('p', { class: 'menu-quem', id: 'menu-nome' }, S.eu ? ['Você é', h('b', { text: S.eu })] : 'Nenhum nome escolhido');
-    m.append(quem,
-      h('button', { type: 'button', id: 'trocar-nome', text: S.eu ? 'Trocar meu nome' : 'Escolher meu nome' }),
-      h('button', { type: 'button', id: 'sair', class: 'perigo', text: 'Sair deste aparelho' }));
+    m.replaceChildren(
+      h('p', { class: 'menu-quem' }, S.eu ? ['Você é', h('b', { text: S.eu })] : 'Nenhum nome escolhido'),
+      h('button', { type: 'button', 'data-menu': 'trocar' }, [icone('user-pen'), S.eu ? 'Trocar meu nome' : 'Escolher meu nome']),
+      h('button', { type: 'button', 'data-menu': 'sair', class: 'perigo' }, [icone('log-out'), 'Sair deste aparelho']));
     m.hidden = false;
+    // abre logo abaixo do botão da conta, alinhado pela direita
+    const r = $('btn-eu').getBoundingClientRect();
+    m.style.top = Math.round(r.bottom + 6) + 'px';
+    m.style.left = Math.round(Math.max(8, Math.min(r.right, window.innerWidth - 8) - m.offsetWidth)) + 'px';
     $('btn-eu').setAttribute('aria-expanded', 'true');
     m.querySelector('button').focus();
   }
@@ -856,12 +935,21 @@
     $('quem-pular').addEventListener('click', mostrarApp);
     $('quem-voltar').addEventListener('click', mostrarApp);
 
-    // topo
-    const abas = [$('aba-jornada'), $('aba-deps')];
+    // abas (embaixo no celular, ao lado no computador)
+    const abas = [$('aba-pessoas'), $('aba-deps')];
     abas.forEach((b, i) => {
-      b.addEventListener('click', () => { S.aba = i === 0 ? 'jornada' : 'deps'; render(); });
+      b.addEventListener('click', () => {
+        if (S.aberta && !largo()) pedirFechar();
+        S.aba = b.dataset.aba;
+        render();
+        window.scrollTo(0, 0);
+        document.querySelector('.conteudo').scrollTop = 0;
+      });
       b.addEventListener('keydown', e => {
-        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        const volta = e.key === 'ArrowLeft' || e.key === 'ArrowUp';
+        const vai = e.key === 'ArrowRight' || e.key === 'ArrowDown';
+        if (!volta && !vai) return;
+        e.preventDefault();
         const outra = abas[1 - i];
         outra.click();
         outra.focus();
@@ -873,35 +961,30 @@
       if ($('menu-eu').hidden) abrirMenu(); else fecharMenu();
     });
     $('menu-eu').addEventListener('click', e => {
-      const b = e.target.closest('button');
+      const b = e.target.closest('[data-menu]');
       if (!b) return;
       fecharMenu();
-      if (b.id === 'trocar-nome') mostrarQuem();
-      if (b.id === 'sair') sair();
+      if (b.dataset.menu === 'trocar') mostrarQuem();
+      if (b.dataset.menu === 'sair') sair();
     });
     document.addEventListener('click', e => {
       if (!$('menu-eu').hidden && !$('menu-eu').contains(e.target)) fecharMenu();
     });
 
-    // busca, modo e filtros
+    // busca e filtro
     let espera = 0;
     $('busca').addEventListener('input', e => {
       clearTimeout(espera);
       espera = setTimeout(() => { S.busca = e.target.value; render(); }, 120);
     });
-    document.querySelectorAll('[data-modo]').forEach(b => b.addEventListener('click', () => {
-      S.modo = b.dataset.modo;
-      gravar(K_MODO, S.modo);
-      render();
-    }));
     document.querySelectorAll('[data-filtro]').forEach(b => b.addEventListener('click', () => {
       if (b.dataset.filtro === 'meus' && !S.eu) { aviso('Escolha seu nome no menu do canto para ver quem está com você.'); return; }
       S.filtro = b.dataset.filtro;
       render();
     }));
 
-    // abrir uma pessoa (quadro, lista e departamentos)
-    ['quadro', 'lista', 'deps'].forEach(id => $(id).addEventListener('click', e => {
+    // abrir uma pessoa
+    ['lista', 'deps'].forEach(id => $(id).addEventListener('click', e => {
       const b = e.target.closest('[data-id]');
       if (b) abrirFicha(b.dataset.id);
     }));
@@ -915,7 +998,6 @@
 
     // ficha
     const ficha = $('ficha');
-    $('ficha-fundo').addEventListener('click', pedirFechar);
     ficha.addEventListener('click', e => {
       const alvo = e.target.closest('button, a');
       if (!alvo || !ficha.contains(alvo)) return;
@@ -938,6 +1020,17 @@
         salvarTexto(ficha.querySelector('[data-texto="' + CSS.escape(alvo.dataset.alvo) + '"]'));
         return;
       }
+      if (alvo.dataset.editar) {
+        const k = alvo.dataset.editar;
+        if (k === falta(p)) { // a pergunta da vez já está no cartão de cima
+          const c = ficha.querySelector('.proximo');
+          if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); const b = c.querySelector('button, input, textarea'); if (b) b.focus({ preventScroll: true }); }
+          return;
+        }
+        S.editando = S.editando === k ? '' : k;
+        renderFicha();
+        return;
+      }
       if (alvo.dataset.campo) {
         const c = alvo.dataset.campo;
         const v = alvo.dataset.valor;
@@ -953,7 +1046,7 @@
     });
     ficha.addEventListener('input', e => { if (e.target.dataset.texto) atualizarSujo(e.target); });
     ficha.addEventListener('keydown', e => {
-      if (e.key === 'Enter' && e.target.dataset && e.target.dataset.texto && !e.isComposing) {
+      if (e.key === 'Enter' && e.target.dataset && e.target.dataset.texto && !e.isComposing && !(e.target.tagName === 'TEXTAREA' && e.shiftKey)) {
         e.preventDefault();
         e.target.blur(); // salva
       } else if (e.key === 'Escape') {
@@ -963,8 +1056,11 @@
         prenderFoco(e);
       }
     });
-    window.addEventListener('popstate', () => { if (S.aberta) fecharFicha(); });
+    ficha.addEventListener('scroll', () => { ficha.classList.toggle('rolou', ficha.scrollTop > 120); }, { passive: true });
+    window.addEventListener('popstate', () => { if (S.aberta && !largo()) fecharFicha(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharMenu(); });
+    if (LARGO.addEventListener) LARGO.addEventListener('change', ajustarLargura);
+    else if (LARGO.addListener) LARGO.addListener(ajustarLargura);
 
     // mantém a lista em dia quando a equipe mexe ao mesmo tempo
     document.addEventListener('visibilitychange', () => {
@@ -980,7 +1076,6 @@
 
   function iniciar() {
     S.eu = ler(K_EU) || '';
-    S.modo = ler(K_MODO) === 'lista' ? 'lista' : 'etapas';
     ligar();
     S.token = lerSessao();
     if (S.token) primeiraCarga(); else mostrarEntrar();
