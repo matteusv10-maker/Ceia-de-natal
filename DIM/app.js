@@ -442,13 +442,14 @@
   function linha(p, sub, subClasse) {
     const minha = !!S.eu && p.atendente === S.eu;
     const quem = p.atendente
-      ? h('span', { class: 'l-quem' + (minha ? ' minha' : ''), title: p.atendente }, [icone('circle-user'), h('span', { text: minha ? 'Você' : curto(p.atendente) })])
+      ? h('span', { class: 'l-quem' + (minha ? ' minha' : ''), title: p.atendente }, [
+        h('span', { class: 'av av-mini' + (minha ? ' av-eu' : ''), 'aria-hidden': 'true', text: iniciais(p.atendente) }),
+        h('span', { text: minha ? 'Você' : curto(p.atendente) })])
       : h('span', { class: 'l-quem livre', text: 'Ninguém' });
     return h('button', {
       type: 'button', class: 'linha', 'data-id': p.id, 'aria-label': rotuloAcessivel(p),
       'aria-current': largo() && S.aberta === p.id ? 'true' : null,
     }, [
-      h('span', { class: 'av', 'aria-hidden': 'true', text: iniciais(p.nome) }),
       h('span', { class: 'l-txt' }, [
         h('span', { class: 'l-nome', text: p.nome }),
         h('span', { class: 'l-sub' + (subClasse ? ' ' + subClasse : ''), text: sub }),
@@ -591,7 +592,6 @@
     const corpo = h('div', { class: 'ficha-corpo' });
 
     corpo.append(h('header', { class: 'pessoa-cab' }, [
-      h('span', { class: 'av av-g', 'aria-hidden': 'true', text: iniciais(p.nome) }),
       h('h2', { id: 'ficha-nome', tabindex: '-1', text: p.nome }),
       h('p', { class: 'pessoa-meta' }, [tagDecisao(p.decisao), h('span', { class: 'tag tag-origem', text: p.origem })]),
       p.quando ? h('p', { class: 'pessoa-data', text: 'Decidiu em ' + dataBr(p.quando) + ' · ' + textoDias(p) }) : null,
