@@ -26,7 +26,7 @@
   const SEM_DEP = '\u0000sem';
   // de onde a pessoa veio; por enquanto todas chegam pela página de decisões do Janeiro Profético
   const ORIGEM_PADRAO = 'Janeiro Profético 2027';
-  const LARGO = window.matchMedia('(min-width:1200px)');
+  const LARGO = window.matchMedia('(min-width:1024px)');
   const largo = () => LARGO.matches;
 
   // As etapas seguem as perguntas da planilha do DIM, nesta ordem
@@ -577,28 +577,37 @@
     status();
   }
 
-  // linha de pessoa: nome e próximo passo; dias e quem acompanha à direita
-  function linha(p, sub, subClasse) {
+  // cartão do kanban: nome, próximo passo, decisão e planilha; embaixo, há quanto tempo e quem atende
+  function cartao(p, sub, subClasse) {
     const minha = !!S.eu && p.atendente === S.eu;
     const quem = p.atendente
-      ? h('span', { class: 'l-quem' + (minha ? ' minha' : ''), title: p.atendente }, [
+      ? h('span', { class: 'kc-quem' + (minha ? ' minha' : ''), title: p.atendente }, [
         h('span', { class: 'av av-mini' + (minha ? ' av-eu' : ''), 'aria-hidden': 'true', text: iniciais(p.atendente) }),
         h('span', { text: minha ? 'Você' : curto(p.atendente) })])
-      : h('span', { class: 'l-quem livre', text: 'Ninguém' });
-    return h('button', {
-      type: 'button', class: 'linha', 'data-id': p.id, 'aria-label': rotuloAcessivel(p),
-      'aria-current': largo() && S.aberta === p.id ? 'true' : null,
-    }, [
-      h('span', { class: 'l-txt' }, [
-        h('span', { class: 'l-nome', text: p.nome }),
-        h('span', { class: 'l-sub' + (subClasse ? ' ' + subClasse : ''), text: sub }),
-        S.variasFontes ? h('span', { class: 'l-tag', text: p.etiqueta }) : null,
+      : h('span', { class: 'kc-quem livre' }, [icone('circle-user'), h('span', { text: 'Ninguém' })]);
+    const atraso = atrasado(p);
+    return h('button', { type: 'button', class: 'kc', 'data-id': p.id, 'aria-label': rotuloAcessivel(p), 'aria-haspopup': 'dialog' }, [
+      h('span', { class: 'kc-nome', text: p.nome }),
+      h('span', { class: 'kc-sub' + (subClasse ? ' ' + subClasse : ''), text: sub }),
+      h('span', { class: 'kc-tags' }, [
+        tagDecisao(p.decisao),
+        S.variasFontes ? h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta }) : null,
       ]),
-      h('span', { class: 'l-dir' }, [
-        p.quando ? h('span', { class: 'l-dias' + (atrasado(p) ? ' atraso' : ''), text: textoDias(p) }) : null,
+      h('span', { class: 'kc-pe' }, [
+        p.quando ? h('span', { class: 'kc-dias' + (atraso ? ' atraso' : '') }, [icone(atraso ? 'triangle-alert' : 'clock'), h('span', { text: textoDias(p) })]) : h('span'),
         quem,
       ]),
-      icone('chevron-right', 'chev'),
+    ]);
+  }
+
+  // uma coluna do kanban
+  function coluna(k, nome, ic, cartoes, vazia) {
+    return h('section', { class: 'kcol kcol-' + k, 'aria-labelledby': 'kcol-' + k }, [
+      h('h2', { class: 'kcab', id: 'kcol-' + k }, [
+        ic, h('span', { class: 'kcab-nome', text: nome }),
+        h('span', { class: 'kcab-n', text: String(cartoes.length), 'aria-label': plural(cartoes.length, 'pessoa', 'pessoas') }),
+      ]),
+      h('div', { class: 'kcorpo' }, cartoes.length ? cartoes : h('p', { class: 'kcol-vazia', text: vazia })),
     ]);
   }
 
@@ -611,13 +620,10 @@
     const lista = visiveis();
     const vazio = $('vazio');
     const el = $('lista');
-    if (!lista.length) {
+    if (!lista.length && S.pessoas.length) {
       el.replaceChildren();
       vazio.hidden = false;
-      if (!S.pessoas.length) {
-        vazio.replaceChildren(icone('users'), h('h2', { text: 'Ninguém por aqui ainda' }),
-          h('p', { text: 'Quando alguém registrar uma decisão, a pessoa aparece nesta lista.' }));
-      } else if (S.busca.trim()) {
+      if (S.busca.trim()) {
         vazio.replaceChildren(icone('search'), h('h2', { text: 'Ninguém encontrado' }),
           h('p', { text: 'Nenhum nome ou telefone com “' + S.busca.trim() + '”.' }),
           h('button', { type: 'button', class: 'btn-sec', 'data-acao': 'limpar-filtros', text: 'Limpar a busca' }));
@@ -629,19 +635,14 @@
       return;
     }
     vazio.hidden = true;
-    const blocos = [];
-    ETAPAS.forEach(et => {
+    const quadro = h('div', { class: 'quadro' });
+    ETAPAS.forEach((et, i) => {
       const doGrupo = lista.filter(p => etapa(p) === et.k).sort(porData);
-      if (!doGrupo.length) return;
-      blocos.push(h('h2', { class: 'sec' }, [
-        iconeEtapa(et.k), h('span', { class: 'sec-txt', text: et.nome }),
-        h('span', { class: 'sec-n', text: String(doGrupo.length), 'aria-label': doGrupo.length + (doGrupo.length === 1 ? ' pessoa' : ' pessoas') }),
-      ]));
-      const g = h('div', { class: 'grupo' });
-      doGrupo.forEach(p => g.append(linha(p, proximoTexto(p), concluida(p) ? (et.k === 'dep' ? 'feito' : '') : '')));
-      blocos.push(g);
+      const cartoes = doGrupo.map(p => cartao(p, proximoTexto(p), concluida(p) ? (et.k === 'dep' ? 'feito' : '') : ''));
+      quadro.append(coluna(et.k, et.nome, iconeEtapa(et.k), cartoes,
+        i === 0 && !S.pessoas.length ? 'Quem registrar uma decisão aparece aqui.' : 'Ninguém nesta etapa'));
     });
-    el.replaceChildren(...blocos);
+    el.replaceChildren(quadro);
   }
 
   function renderDeps() {
@@ -652,21 +653,14 @@
       : 'Quem escolher um departamento aparece aqui.');
     const nomes = S.deps.slice();
     enc.forEach(p => { if (nomes.indexOf(p.depto) < 0) nomes.push(p.depto); });
-    const blocos = [];
-    const vazios = [];
-    nomes.forEach(dep => {
+    // uma coluna por departamento, na ordem da lista; vazia mostra que ainda não chegou ninguém
+    const quadro = h('div', { class: 'quadro quadro-deps' });
+    nomes.forEach((dep, i) => {
       const doDep = enc.filter(p => p.depto === dep).sort(porNome);
-      if (!doDep.length) { vazios.push(dep); return; }
-      blocos.push(h('h2', { class: 'sec' }, [h('span', { class: 'sec-txt', text: dep }), h('span', { class: 'sec-n', text: String(doDep.length) })]));
-      const g = h('div', { class: 'grupo' });
-      doDep.forEach(p => g.append(p.resp ? linha(p, 'Recebido por ' + p.resp, '') : linha(p, 'Falta anotar quem recebeu', 'falta')));
-      blocos.push(g);
+      quadro.append(coluna('d' + i, dep, icone('building-2', 'kcab-ic'),
+        doDep.map(p => p.resp ? cartao(p, 'Recebido por ' + p.resp, '') : cartao(p, 'Falta anotar quem recebeu', 'falta')), 'Ninguém ainda'));
     });
-    if (vazios.length) {
-      blocos.push(h('h2', { class: 'sec' }, [h('span', { class: 'sec-txt', text: 'Ainda sem ninguém' })]));
-      blocos.push(h('div', { class: 'grupo' }, h('p', { class: 'sem-ninguem', text: vazios.join(', ') })));
-    }
-    $('deps').replaceChildren(...blocos);
+    $('deps').replaceChildren(quadro);
   }
 
   /* ---------------- ficha da pessoa ---------------- */
@@ -726,8 +720,8 @@
   function montarFicha(p) {
     const frag = document.createDocumentFragment();
     frag.append(h('div', { class: 'ficha-barra' }, [
-      h('button', { type: 'button', class: 'voltar', 'data-acao': 'fechar', 'data-foco': 'fechar', 'aria-label': 'Voltar para ' + (S.aba === 'deps' ? 'Departamentos' : 'Pessoas') }, icone('chevron-left')),
       h('span', { class: 'ficha-barra-nome', 'aria-hidden': 'true', text: p.nome }),
+      h('button', { type: 'button', class: 'fechar', 'data-acao': 'fechar', 'data-foco': 'fechar', 'aria-label': 'Fechar a ficha' }, icone('x')),
     ]));
     const corpo = h('div', { class: 'ficha-corpo' });
 
@@ -852,10 +846,7 @@
 
   function renderFicha() {
     const f = $('ficha');
-    if (!S.aberta) {
-      if (largo()) f.replaceChildren(h('div', { class: 'ficha-vazia' }, [icone('users'), h('p', { text: 'Escolha uma pessoa na lista para ver a jornada dela.' })]));
-      return;
-    }
+    if (!S.aberta) return;
     const p = achar(S.aberta);
     if (!p) { aviso('Esta pessoa não está mais na lista.'); pedirFechar(); return; }
     // guarda o que está sendo digitado e onde estava o foco
@@ -863,9 +854,11 @@
     const foco = ativo && ativo.dataset ? ativo.dataset.foco : '';
     const texto = ativo && ativo.dataset && ativo.dataset.texto
       ? { valor: ativo.value, ini: ativo.selectionStart, fim: ativo.selectionEnd } : null;
-    const rolagem = f.scrollTop;
-    f.replaceChildren(montarFicha(p));
-    f.scrollTop = rolagem;
+    const antes = f.querySelector('.ficha-caixa');
+    const rolagem = antes ? antes.scrollTop : 0;
+    const caixa = h('div', { class: 'ficha-caixa' + (rolagem > 120 ? ' rolou' : '') }, montarFicha(p));
+    f.replaceChildren(caixa);
+    caixa.scrollTop = rolagem;
     f.querySelectorAll('[data-texto]').forEach(atualizarSujo);
     if (foco) {
       const alvo = f.querySelector('[data-foco="' + CSS.escape(foco) + '"]');
@@ -884,21 +877,19 @@
     S.aberta = id;
     S.editando = '';
     const f = $('ficha');
-    f.scrollTop = 0;
+    f.replaceChildren(); // a ficha nova abre do começo
     render();
-    if (!largo()) {
-      f.classList.add('aberta');
-      f.setAttribute('role', 'dialog');
-      f.setAttribute('aria-modal', 'true');
-      document.body.classList.add('travado');
-      document.body.dataset.ficha = 'aberta';
-      if (!trocando) { try { history.pushState({ ficha: id }, ''); } catch (e) { /* sem histórico */ } }
-    }
-    setTimeout(() => { const t = $('ficha-nome'); if (t) t.focus({ preventScroll: true }); }, largo() ? 0 : 80);
+    f.classList.add('aberta');
+    f.setAttribute('role', 'dialog');
+    f.setAttribute('aria-modal', 'true');
+    document.body.classList.add('travado');
+    document.body.dataset.ficha = 'aberta';
+    if (!trocando) { try { history.pushState({ ficha: id }, ''); } catch (e) { /* sem histórico */ } }
+    setTimeout(() => { const t = $('ficha-nome'); if (t) t.focus({ preventScroll: true }); }, 60);
   }
 
   function pedirFechar() {
-    if (!largo() && history.state && history.state.ficha) history.back(); // o voltar do celular também fecha
+    if (history.state && history.state.ficha) history.back(); // o voltar do navegador e do celular também fecha
     else fecharFicha();
   }
 
@@ -911,43 +902,23 @@
     S.aberta = '';
     S.editando = '';
     const f = $('ficha');
-    f.classList.remove('aberta', 'rolou');
+    f.classList.remove('aberta');
     f.removeAttribute('role');
     f.removeAttribute('aria-modal');
     document.body.classList.remove('travado');
     delete document.body.dataset.ficha;
-    if (largo()) render();
-    else setTimeout(() => { if (!S.aberta) f.replaceChildren(); }, semAnimacao ? 0 : 360);
+    setTimeout(() => { if (!S.aberta) f.replaceChildren(); }, semAnimacao ? 0 : 240);
     if (document.body.dataset.tela === 'app') {
-      const volta = document.querySelector('.linha[data-id="' + CSS.escape(origem) + '"]');
+      const volta = document.querySelector('.kc[data-id="' + CSS.escape(origem) + '"]');
       if (volta) volta.focus({ preventScroll: true });
     }
   }
 
-  // passou de celular para computador (ou o contrário) com a ficha aberta
-  function ajustarLargura() {
-    const f = $('ficha');
-    if (largo()) {
-      f.classList.remove('aberta');
-      f.removeAttribute('role');
-      f.removeAttribute('aria-modal');
-      document.body.classList.remove('travado');
-      delete document.body.dataset.ficha;
-    } else if (S.aberta) {
-      f.classList.add('aberta');
-      f.setAttribute('role', 'dialog');
-      f.setAttribute('aria-modal', 'true');
-      document.body.classList.add('travado');
-      document.body.dataset.ficha = 'aberta';
-    } else {
-      f.replaceChildren();
-    }
-    render();
-  }
+  // passou de celular para computador (ou o contrário): a ficha é pop-up nos dois, só redesenha
+  function ajustarLargura() { render(); }
 
-  // mantém o Tab dentro da ficha aberta no celular
+  // mantém o Tab dentro da ficha aberta
   function prenderFoco(e) {
-    if (largo()) return;
     const itens = Array.from($('ficha').querySelectorAll('button, a[href], input, textarea, select, [tabindex="0"]'))
       .filter(el => !el.hidden && !el.disabled && el.offsetParent !== null);
     if (!itens.length) return;
@@ -1630,6 +1601,7 @@
       lista.append(li);
     });
     filhos.push(lista);
+    filhos.push(h('p', { class: 'card-nota', text: 'Alguém esqueceu a senha? Toque na pessoa e escolha "Dar uma senha provisória nova". A senha antiga para de valer na hora e, no próximo acesso, a pessoa cria a dela.' }));
     return h('section', { class: 'card', 'aria-labelledby': 'eq-tit' }, filhos);
   }
 
@@ -2027,7 +1999,7 @@
     const todas = [$('aba-pessoas'), $('aba-deps'), $('aba-painel')];
     todas.forEach(b => {
       b.addEventListener('click', () => {
-        if (S.aberta && !largo()) pedirFechar();
+        if (S.aberta) pedirFechar();
         S.aba = b.dataset.aba;
         render();
         window.scrollTo(0, 0);
@@ -2088,6 +2060,7 @@
     // ficha
     const ficha = $('ficha');
     ficha.addEventListener('click', e => {
+      if (e.target === ficha) { pedirFechar(); return; } // clicar fora da caixa fecha
       const alvo = e.target.closest('button, a');
       if (!alvo || !ficha.contains(alvo)) return;
       const p = achar(S.aberta);
@@ -2113,7 +2086,7 @@
         const k = alvo.dataset.editar;
         if (k === falta(p)) { // a pergunta da vez já está no cartão de cima
           const c = ficha.querySelector('.proximo');
-          if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); const b = c.querySelector('button, input, textarea'); if (b) b.focus({ preventScroll: true }); }
+          if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); const b = c.querySelector('button, input, textarea'); if (b) b.focus({ preventScroll: true }); }
           return;
         }
         S.editando = S.editando === k ? '' : k;
@@ -2145,8 +2118,10 @@
         prenderFoco(e);
       }
     });
-    ficha.addEventListener('scroll', () => { ficha.classList.toggle('rolou', ficha.scrollTop > 120); }, { passive: true });
-    window.addEventListener('popstate', () => { if (S.aberta && !largo()) fecharFicha(); });
+    ficha.addEventListener('scroll', e => {
+      if (e.target.classList && e.target.classList.contains('ficha-caixa')) e.target.classList.toggle('rolou', e.target.scrollTop > 120);
+    }, { capture: true, passive: true });
+    window.addEventListener('popstate', () => { if (S.aberta) fecharFicha(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharMenu(); });
     if (LARGO.addEventListener) LARGO.addEventListener('change', ajustarLargura);
     else if (LARGO.addListener) LARGO.addListener(ajustarLargura);
