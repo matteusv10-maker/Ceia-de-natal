@@ -137,17 +137,18 @@ body::before{
 .row{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:max(58px,3.4rem);padding:8px 44px 6px}
 .group > * + .row::before{content:"";position:absolute;top:0;left:16px;right:16px;height:1px;background:var(--sep);transform:scaleY(.5);transform-origin:top}
 .row label{font-size:.765rem;line-height:1.3;color:var(--label-2);text-align:center}
-.row input{
+.row input,.row textarea{
   width:100%;min-width:0;text-align:center;
   font:inherit;font-size:1rem;letter-spacing:-.022em;color:var(--label);
   height:max(30px,1.9rem);border:0;background:transparent;outline:0;caret-color:var(--accent);
-  text-overflow:ellipsis;
 }
-.row input::placeholder{color:var(--label-3);opacity:1}
+/* nome: campo de uma linha que cresce para a segunda quando o nome é comprido (nada cortado) */
+.row textarea{display:block;height:auto;min-height:max(30px,1.9rem);padding:4px 0;margin:0;line-height:1.3;resize:none;overflow:hidden;overflow-wrap:break-word;text-wrap:balance}
+.row input::placeholder,.row textarea::placeholder{color:var(--label-3);opacity:1}
 /* botão de apagar (×) do iOS: aparece no campo em edição que tem texto */
 .clear{display:none;position:absolute;right:6px;top:50%;margin-top:-22px;align-items:center;justify-content:center;width:36px;height:44px;border:0;background:transparent;color:var(--label-3)}
 .clear svg{width:17px;height:17px;display:block}
-.row:focus-within input:not(:placeholder-shown) + .clear{display:flex}
+.row:focus-within input:not(:placeholder-shown) + .clear,.row:focus-within textarea:not(:placeholder-shown) + .clear{display:flex}
 .row .err{font-size:.765rem;line-height:1.31;color:var(--danger);text-align:center;padding:0 0 4px}
 .row.invalid label{color:var(--danger)}
 
@@ -269,15 +270,21 @@ body::before{
         <div class="group" role="group" aria-labelledby="g-dados" aria-describedby="dados-nota">
           <div class="row" data-field="nome">
             <label for="nome">Nome</label>
-            <input id="nome" name="nome" type="text" autocomplete="name" autocapitalize="words" enterkeyhint="next" placeholder="Nome e sobrenome" aria-describedby="nome-err" required>
+            <textarea id="nome" name="nome" rows="1" maxlength="80" autocomplete="name" autocapitalize="words" spellcheck="false" enterkeyhint="next" placeholder="Nome e sobrenome" aria-describedby="nome-err" required></textarea>
             <button class="clear" type="button" tabindex="-1" aria-label="Apagar nome"><svg aria-hidden="true"><use href="#x"/></svg></button>
             <p class="err" id="nome-err" hidden></p>
           </div>
           <div class="row" data-field="whats">
             <label for="whats">WhatsApp</label>
-            <input id="whats" name="whats" type="tel" inputmode="numeric" autocomplete="tel-national" enterkeyhint="done" placeholder="(11) 90000-0000" maxlength="15" aria-describedby="whats-err" required>
+            <input id="whats" name="whats" type="tel" inputmode="numeric" autocomplete="tel-national" enterkeyhint="next" placeholder="(11) 90000-0000" maxlength="15" aria-describedby="whats-err" required>
             <button class="clear" type="button" tabindex="-1" aria-label="Apagar WhatsApp"><svg aria-hidden="true"><use href="#x"/></svg></button>
             <p class="err" id="whats-err" hidden></p>
+          </div>
+          <div class="row" data-field="nasc">
+            <label for="nasc">Data de nascimento</label>
+            <input id="nasc" name="nasc" type="text" inputmode="numeric" autocomplete="bday" enterkeyhint="done" placeholder="dd/mm/aaaa" maxlength="10" aria-describedby="nasc-err" required>
+            <button class="clear" type="button" tabindex="-1" aria-label="Apagar data de nascimento"><svg aria-hidden="true"><use href="#x"/></svg></button>
+            <p class="err" id="nasc-err" hidden></p>
           </div>
         </div>
 
@@ -291,7 +298,7 @@ body::before{
 
         <button class="cta" type="submit" aria-disabled="true"><span class="spin" aria-hidden="true"></span><span class="cta-txt">Enviar minha decisão</span></button>
         <p class="form-err" id="form-err" role="alert" hidden></p>
-        <p class="footer note" id="dados-nota">Seus dados ficam só com a equipe da AD Brás.</p>
+        <p class="footer note" id="dados-nota">Seus dados ficam só com a equipe da&nbsp;AD&nbsp;Brás.</p>
       </form>
 
       <div class="done" id="done" hidden tabindex="-1" aria-live="polite">
@@ -314,7 +321,7 @@ body::before{
   // Script da planilha "JANEIRO PROFÉTICO 2027" (decisoes.gs): grava na aba Decisões
   const APP_URL = 'https://script.google.com/macros/s/AKfycbyYuewClT9FY6T0VO71sqPufmBt4Gntc2aNPjSVuWWID_jbIWt77lBean4CbXif2ZKC/exec';
   const DRAFT = 'dim-decisao-2027-rascunho';
-  const FIELDS = ['nome', 'whats'];
+  const FIELDS = ['nome', 'whats', 'nasc'];
 
   const $ = (s, el = document) => el.querySelector(s);
   const form = $('#form');
@@ -333,10 +340,31 @@ body::before{
   };
   whats.addEventListener('input', () => { whats.value = maskPhone(whats.value); });
 
+  // ---------- Nascimento com máscara: dd/mm/aaaa ----------
+  const nasc = $('#nasc');
+  const maskDate = v => {
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v.trim()); // preenchimento automático do navegador
+    if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
+    const d = v.replace(/\D/g, '').slice(0, 8);
+    if (d.length <= 2) return d;
+    if (d.length <= 4) return `${d.slice(0,2)}/${d.slice(2)}`;
+    return `${d.slice(0,2)}/${d.slice(2,4)}/${d.slice(4)}`;
+  };
+  nasc.addEventListener('input', () => { nasc.value = maskDate(nasc.value); });
+
   // ---------- Validação ----------
   const msgs = {
     nome: v => !v ? 'Digite seu nome completo.' : v.split(/\s+/).length < 2 ? 'Digite nome e sobrenome.' : '',
     whats: v => { const n = v.replace(/\D/g, '').length; return !n ? 'Digite seu WhatsApp com DDD.' : (n < 10 || n > 11) ? 'Confira o número: DDD + 8 ou 9 dígitos.' : ''; },
+    nasc: v => {
+      if (!v) return 'Digite sua data de nascimento.';
+      const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v);
+      if (!m) return 'Use dia, mês e ano, como 25/03/2005.';
+      const d = new Date(+m[3], +m[2] - 1, +m[1]);
+      if (d.getDate() !== +m[1] || d.getMonth() !== +m[2] - 1) return 'Essa data não existe. Confira o dia e o mês.';
+      if (+m[3] < 1900 || d > new Date()) return 'Confira o ano.';
+      return '';
+    },
   };
   const val = k => $(`#${k}`).value.trim();
   function setError(key, msg) {
@@ -354,7 +382,7 @@ body::before{
 
   // ---------- Rascunho: volta preenchido se a página recarregar ----------
   const saveDraft = () => {
-    try { localStorage.setItem(DRAFT, JSON.stringify({ nome: $('#nome').value, whats: whats.value, decisao: decisao() })); } catch (_) {}
+    try { localStorage.setItem(DRAFT, JSON.stringify({ nome: $('#nome').value, whats: whats.value, nasc: nasc.value, decisao: decisao() })); } catch (_) {}
   };
   const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch (_) {} };
 
@@ -370,17 +398,28 @@ body::before{
     b.addEventListener('pointerdown', e => e.preventDefault());
     b.addEventListener('click', () => { inp.value = ''; inp.dispatchEvent(new Event('input')); inp.focus(); });
   });
+  // nome: sem quebra de linha (colar texto com Enter vira espaço) e altura do tamanho do texto
+  const nomeEl = $('#nome');
+  const crescer = () => {
+    if (/[\r\n]/.test(nomeEl.value)) nomeEl.value = nomeEl.value.replace(/\s*[\r\n]+\s*/g, ' ');
+    nomeEl.style.height = 'auto';
+    nomeEl.style.height = nomeEl.scrollHeight + 'px';
+  };
+  nomeEl.addEventListener('input', crescer);
+  window.addEventListener('resize', crescer);
   // Enter leva ao próximo campo; no último, fecha o teclado para mostrar as opções
   $('#nome').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); whats.focus(); } });
-  whats.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); whats.blur(); } });
+  whats.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nasc.focus(); } });
+  nasc.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nasc.blur(); } });
 
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT) || 'null');
     if (d) {
-      $('#nome').value = d.nome || ''; whats.value = maskPhone(d.whats || '');
+      $('#nome').value = d.nome || ''; whats.value = maskPhone(d.whats || ''); nasc.value = maskDate(d.nasc || '');
       opts.forEach(i => (i.checked = i.value === d.decisao));
     }
   } catch (_) {}
+  crescer();
   updateReady();
 
   // ---------- Envio ----------
@@ -405,6 +444,7 @@ body::before{
     const body = new URLSearchParams();
     body.append('nome', nome);
     body.append('whats', maskPhone(whats.value));
+    body.append('nasc', maskDate(nasc.value));
     body.append('decisao', dec);
     body.append('site', $('#site').value);       // campo escondido contra robôs
 
@@ -422,7 +462,7 @@ body::before{
   });
 
   $('#again').addEventListener('click', () => {
-    form.reset(); FIELDS.forEach(k => setError(k, '')); setError('decisao', ''); updateReady();
+    form.reset(); crescer(); FIELDS.forEach(k => setError(k, '')); setError('decisao', ''); updateReady();
     $('#done').hidden = true; form.hidden = false; $('#nome').focus();
   });
 })();

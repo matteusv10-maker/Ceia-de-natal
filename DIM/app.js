@@ -1,16 +1,18 @@
-/* DIM · Acompanhamento de novos membros da AD Brás (versão 3)
+/* DIM · Acompanhamento de novos membros da AD Brás (versão 4)
    Os dados ficam na planilha da equipe; esta página só conversa com o Apps Script
-   do DIM. Tudo que vem da planilha entra na tela como texto (textContent), nunca
-   como HTML, e nada além da sessão e do seu nome fica guardado no aparelho. */
+   do DIM. Cada pessoa da equipe entra com o próprio usuário e senha; quem é quem vem
+   da sessão, conferida no servidor. Tudo que vem da planilha entra na tela como texto
+   (textContent), nunca como HTML, e nada além da sessão e do usuário fica no aparelho. */
 (function () {
   'use strict';
 
   // não abre dentro de outro site (evita página falsa por cima)
   if (window.top !== window.self) { document.documentElement.hidden = true; return; }
 
-  const API = 'https://script.google.com/macros/s/AKfycbyYuewClT9FY6T0VO71sqPufmBt4Gntc2aNPjSVuWWID_jbIWt77lBean4CbXif2ZKC/exec';
+  const API = 'https://script.google.com/macros/s/AKfycbxU1m-BUkKANdtvatbQ6t6a3LjEuMpaw-TN1CzXVx9cDVhMVtsIV8DgVqcvkFs6Wua01w/exec';
   const K_SESSAO = 'dim-acomp-sessao';
-  const K_EU = 'dim-acomp-eu';
+  const K_EU = 'dim-acomp-eu'; // da versão 3 (nome escolhido na mão): só é apagado
+  const K_USUARIO = 'dim-acomp-usuario';
   const DIA = 864e5;
   const TOKEN_OK = /^\d{13}\.[0-9a-f]{32}\.[A-Za-z0-9_-]{43}$/;
   const ID_OK = /^[0-9a-f]{32}$/;
@@ -18,10 +20,13 @@
   const SIM_NAO = ['Sim', 'Não'];
   const DECISOES = ['Aceitei a Jesus', 'Me reconciliei', 'Quero ser membro'];
   const DECISAO_CURTA = { 'Aceitei a Jesus': 'Aceitou Jesus', 'Me reconciliei': 'Reconciliou', 'Quero ser membro': 'Quer ser membro' };
-  const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'depto', 'resp', 'motivo', 'atendente', 'atualizado'];
+  const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'depto', 'resp', 'motivo', 'atendente', 'atualizado', 'nasc', 'obs'];
+  const OBS_MAX = 1000;
+  const NINGUEM = '\u0000ninguem';
+  const SEM_DEP = '\u0000sem';
   // de onde a pessoa veio; por enquanto todas chegam pela página de decisões do Janeiro Profético
   const ORIGEM_PADRAO = 'Janeiro Profético 2027';
-  const LARGO = window.matchMedia('(min-width:1024px)');
+  const LARGO = window.matchMedia('(min-width:1200px)');
   const largo = () => LARGO.matches;
 
   // As etapas seguem as perguntas da planilha do DIM, nesta ordem
@@ -42,15 +47,91 @@
     { k: 'motivo', curto: 'Motivo', q: 'Se não vai ficar, qual o motivo?', tipo: 'texto', max: 300, dica: 'Escreva o motivo', se: p => p.fica === 'Não' },
   ];
 
+  const PAINEL_PADRAO = { periodo: 'tudo', de: '', ate: '', pessoa: '', dep: '' };
   const S = {
-    token: '', eu: '', pessoas: [], equipe: [], deps: [], curto: {}, ultima: 0, offline: false,
-    aba: 'pessoas', filtro: 'todos', busca: '',
+    token: '', eu: '', usuario: '', admin: false, pessoas: [], equipe: [], deps: [], curto: {}, ultima: 0, offline: false,
+    aba: 'pessoas', filtro: 'todos', busca: '', painel: Object.assign({}, PAINEL_PADRAO),
     aberta: '', editando: '', carregando: false, pendentes: 0, salvando: {},
     fila: Promise.resolve(), recarregarDepois: false,
   };
   const $ = id => document.getElementById(id);
 
   /* ---------------- utilidades ---------------- */
+
+  // Texto sem palavra viúva nem palavra partida: as duas últimas palavras ficam juntas, número fica
+  // com a palavra seguinte, palavra de 1 ou 2 letras fica com a seguinte, o "·" fica com a anterior
+  // e o hífen não quebra a palavra (espaço e hífen que não quebram linha).
+  const LETRA = 'A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF';
+  const HIFEN = new RegExp('([' + LETRA + '])-(?=[' + LETRA + '])', 'g');
+  const CURTA = new RegExp('^[' + LETRA + ']{1,2}$');
+  function colar(linha) {
+    const p = linha.split(' ');
+    const idx = [];
+    p.forEach((t, i) => { if (t) idx.push(i); });
+    if (idx.length < 2) return linha;
+    const junta = [];
+    for (let k = 1; k < idx.length; k++) {
+      const i = idx[k];
+      if (idx[k - 1] !== i - 1) continue;
+      const ant = p[i - 1];
+      if (/^\d/.test(ant) || p[i] === '·' || CURTA.test(ant)) junta[i] = true;
+    }
+    const a = idx[idx.length - 2], b = idx[idx.length - 1];
+    if (b === a + 1 && p[a].length + p[b].length <= 24) junta[b] = true;
+    // bloco colado comprido não cabe em coluna estreita: solta as colagens da esquerda (o par final fica)
+    for (let k = 0; k < p.length;) {
+      let f = k;
+      while (f + 1 < p.length && junta[f + 1]) f++;
+      let tam = 0;
+      for (let i = k; i <= f; i++) tam += p[i].length + (i > k ? 1 : 0);
+      if (tam > 16 && f > k && !(k === a && f === b)) { junta[k + 1] = false; k++; continue; }
+      k = f + 1;
+    }
+    return p.reduce((o, t, i) => (i === 0 ? t : o + (junta[i] ? '\u00a0' : ' ') + t), '');
+  }
+  function sv(texto) {
+    const s = String(texto == null ? '' : texto);
+    if (s.indexOf(' ') < 0 && s.indexOf('-') < 0) return s;
+    return s.replace(HIFEN, '$1\u2011').split('\n').map(colar).join('\n');
+  }
+  function tx(el, texto) { el.textContent = sv(texto); }
+  // textos fixos da página (uma vez, ao abrir)
+  function semViuvasNaPagina() {
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const nos = [];
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (n.data.trim() && !n.parentElement.closest('script, style, option, textarea, title')) nos.push(n);
+    }
+    nos.forEach(n => {
+      const ini = /^\s/.test(n.data) ? ' ' : '', fim = /\s$/.test(n.data) ? ' ' : '';
+      const novo = ini + sv(n.data.trim().replace(/\s+/g, ' ')) + fim;
+      if (novo !== n.data) n.data = novo;
+    });
+  }
+
+  // rede de segurança: se um par colado não cabe na largura (coluna estreita), ele volta a poder quebrar
+  const LIVRE = /\u00a0/;
+  function blocoDe(el) {
+    while (el && el !== document.body && /^(inline|contents)$/.test(getComputedStyle(el).display)) el = el.parentElement;
+    return el;
+  }
+  function soltarSeNaoCabe() {
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: n => (LIVRE.test(n.data) ? 1 : 3) });
+    const nos = [];
+    for (let n = w.nextNode(); n; n = w.nextNode()) nos.push(n);
+    const estoura = new Map();
+    nos.forEach(n => {
+      const b = blocoDe(n.parentElement);
+      if (!b || b === document.body) return;
+      if (!estoura.has(b)) estoura.set(b, b.clientWidth > 0 && b.scrollWidth > b.clientWidth + 1);
+      if (estoura.get(b)) n.data = n.data.replace(/\u00a0/g, ' ');
+    });
+  }
+  let soltarPedido = 0;
+  function pedirSoltar() {
+    if (soltarPedido) return;
+    soltarPedido = requestAnimationFrame(() => { soltarPedido = 0; soltarSeNaoCabe(); });
+  }
 
   function h(tag, props, filhos) {
     const e = document.createElement(tag);
@@ -59,14 +140,14 @@
         const v = props[k];
         if (v == null || v === false) continue;
         if (k === 'class') e.className = v;
-        else if (k === 'text') e.textContent = v;
+        else if (k === 'text') e.textContent = tag === 'option' ? v : sv(v);
         else e.setAttribute(k, v === true ? '' : String(v));
       }
     }
     if (filhos != null) {
       (Array.isArray(filhos) ? filhos : [filhos]).forEach(c => {
         if (c == null || c === false) return;
-        e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+        e.append(c instanceof Node ? c : document.createTextNode(tag === 'option' ? String(c) : sv(c)));
       });
     }
     return e;
@@ -115,6 +196,10 @@
   function apagar(k) { try { localStorage.removeItem(k); } catch (e) { /* modo privado */ } }
 
   const limpar = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max || 400);
+  // texto de várias linhas (observações): o mesmo que o servidor faz
+  const limparLongo = (v, max) => String(v == null ? '' : v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ')
+    .replace(/[^\S\n]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, max || OBS_MAX);
+  const fmt = n => n.toLocaleString('pt-BR');
   const semAcento = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const digitos = s => String(s).replace(/\D/g, '');
 
@@ -152,6 +237,20 @@
     return d <= 0 ? 'hoje' : d === 1 ? 'ontem' : 'há ' + d + ' dias';
   }
   const dataBr = ms => new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  function lerNasc(t) {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t || '');
+    if (!m) return null;
+    const d = new Date(+m[3], +m[2] - 1, +m[1]);
+    return d.getFullYear() === +m[3] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[1] ? d : null;
+  }
+  function idade(t) {
+    const d = lerNasc(t);
+    if (!d) return null;
+    const hoje = new Date();
+    let a = hoje.getFullYear() - d.getFullYear();
+    if (hoje.getMonth() < d.getMonth() || (hoje.getMonth() === d.getMonth() && hoje.getDate() < d.getDate())) a--;
+    return a >= 0 && a < 120 ? a : null;
+  }
 
   /* ---------------- regras da jornada ---------------- */
 
@@ -203,6 +302,7 @@
     const o = { id: p.id, quando: typeof p.quando === 'number' && isFinite(p.quando) ? p.quando : null };
     CAMPOS_TEXTO.forEach(k => { o[k] = typeof p[k] === 'string' ? p[k] : ''; });
     if (!/^\d{10,11}$/.test(o.fone)) o.fone = '';
+    if (!lerNasc(o.nasc)) o.nasc = '';
     o.origem = typeof p.origem === 'string' && p.origem.trim() ? limpar(p.origem, 60) : ORIGEM_PADRAO;
     return o.nome ? o : null;
   }
@@ -218,6 +318,12 @@
     S.equipe = (Array.isArray(r.equipe) ? r.equipe : []).filter(n => typeof n === 'string' && n);
     S.deps = (Array.isArray(r.departamentos) ? r.departamentos : []).filter(n => typeof n === 'string' && n);
     S.curto = apelidos(S.equipe);
+    if (r.eu && typeof r.eu.nome === 'string' && r.eu.nome) {
+      S.eu = r.eu.nome;
+      S.usuario = typeof r.eu.usuario === 'string' ? r.eu.usuario : '';
+      S.admin = r.eu.admin === true;
+    }
+    if (!S.admin && S.aba === 'painel') S.aba = 'pessoas';
     S.ultima = Date.now();
     S.offline = false;
   }
@@ -250,6 +356,10 @@
       sessaoCaiu(typeof r.msg === 'string' ? r.msg : '');
       const e = new Error('sessao'); e.sessao = true; throw e;
     }
+    if (r.ok === false && r.erro === 'trocar' && corpo.acao !== 'novaSenha') {
+      mostrarSenha(true);
+      const e = new Error('trocar'); e.sessao = true; throw e;
+    }
     return r;
   }
   const msgDe = (r, padrao) => (r && typeof r.msg === 'string' && r.msg) || padrao;
@@ -273,13 +383,13 @@
     apagar(K_SESSAO);
     fecharFicha(true);
     S.pessoas = [];
-    mostrarEntrar(msg || 'Sua sessão terminou. Entre de novo com a senha da equipe.');
+    mostrarEntrar(msg || 'Sua sessão terminou. Entre de novo com seu usuário e senha.');
   }
 
   /* ---------------- telas ---------------- */
 
   function tela(nome) {
-    ['carregando', 'falhou', 'entrar', 'quem', 'app'].forEach(t => { $('tela-' + t).hidden = t !== nome; });
+    ['carregando', 'falhou', 'entrar', 'senha', 'app'].forEach(t => { $('tela-' + t).hidden = t !== nome; });
     document.body.dataset.tela = nome;
     document.body.classList.toggle('azul', nome !== 'app');
     fecharMenu();
@@ -287,30 +397,30 @@
 
   function mostrarEntrar(msg) {
     tela('entrar');
-    $('erro-entrar').textContent = msg || '';
-    setTimeout(() => $('senha').focus(), 60);
+    tx($('erro-entrar'), msg || '');
+    const u = $('usuario');
+    if (!u.value) u.value = ler(K_USUARIO) || '';
+    setTimeout(() => (u.value ? $('senha') : u).focus(), 60);
   }
   function mostrarFalha(msg) {
     tela('falhou');
-    $('falhou-msg').textContent = msg;
+    tx($('falhou-msg'), msg);
   }
 
-  function mostrarQuem() {
-    tela('quem');
-    const lista = $('lista-quem');
-    lista.replaceChildren();
-    S.equipe.forEach(n => {
-      lista.append(h('button', { type: 'button', class: 'nome-op', 'data-nome': n, 'aria-current': n === S.eu ? 'true' : null }, [
-        h('span', { class: 'av', 'aria-hidden': 'true', text: iniciais(n) }),
-        h('span', { class: 'nome-txt', text: n }),
-        n === S.eu ? icone('check') : null,
-      ]));
-    });
-    const temEquipe = S.equipe.length > 0;
-    $('quem-vazio').hidden = temEquipe;
-    $('lista-quem').hidden = !temEquipe;
-    $('quem-pular').hidden = temEquipe;
-    $('quem-voltar').hidden = !(temEquipe && S.equipe.indexOf(S.eu) >= 0);
+  // primeiro acesso (senha provisória) ou "trocar minha senha"
+  function mostrarSenha(primeiro) {
+    tela('senha');
+    S.senhaPrimeira = !!primeiro;
+    tx($('senha-tit'), primeiro ? 'Crie a sua senha' : 'Trocar a senha');
+    tx($('senha-sub'), primeiro
+      ? 'É o seu primeiro acesso. Quando você criar a sua senha, a provisória deixa de valer.'
+      : 'Digite a senha de agora e a nova. Os outros aparelhos em que você entrou saem.');
+    $('campo-atual').hidden = !!primeiro;
+    $('senha-voltar').hidden = !!primeiro;
+    $('senha-usuario').value = S.usuario || ler(K_USUARIO) || '';
+    ['senha-atual', 'senha-nova', 'senha-repetir'].forEach(id => { $(id).value = ''; });
+    tx($('erro-senha'), '');
+    setTimeout(() => $(primeiro ? 'senha-nova' : 'senha-atual').focus(), 60);
   }
 
   function mostrarApp() {
@@ -320,8 +430,7 @@
   }
 
   function depoisDeCarregar() {
-    if (S.equipe.length && S.equipe.indexOf(S.eu) < 0) mostrarQuem();
-    else mostrarApp();
+    mostrarApp();
   }
 
   async function primeiraCarga() {
@@ -348,7 +457,7 @@
       const r = await api({ acao: 'dados', token: S.token });
       if (r.ok) {
         aplicarDados(r);
-        if (S.equipe.length && S.equipe.indexOf(S.eu) < 0) { mostrarQuem(); return; }
+        atualizarEu();
         render();
         if (manual) aviso('Lista atualizada');
       } else if (manual) {
@@ -376,23 +485,23 @@
   function status(txt) {
     const el = $('status');
     el.classList.toggle('alerta', !txt && S.offline);
-    if (txt) { el.textContent = txt; return; }
-    if (S.pendentes) { el.textContent = 'Salvando…'; return; }
-    if (S.offline) { el.textContent = 'Sem conexão. As mudanças só são salvas com internet.'; return; }
-    if (!S.ultima) { el.textContent = ''; return; }
+    if (txt) { tx(el, txt); return; }
+    if (S.pendentes) { tx(el, 'Salvando…'); return; }
+    if (S.offline) { tx(el, 'Sem conexão. As mudanças só são salvas com internet.'); return; }
+    if (!S.ultima) { tx(el, ''); return; }
     const min = Math.floor((Date.now() - S.ultima) / 6e4);
     const n = S.pessoas.length;
-    el.textContent = n + (n === 1 ? ' pessoa' : ' pessoas') + ' · atualizado ' +
-      (min < 1 ? 'agora' : min === 1 ? 'há 1 minuto' : 'há ' + min + ' minutos');
+    tx(el, n + (n === 1 ? ' pessoa' : ' pessoas') + ' · atualizado ' +
+      (min < 1 ? 'agora' : min === 1 ? 'há 1 minuto' : 'há ' + min + ' minutos'));
   }
 
   let avisoRelogio = 0;
   function aviso(txt, acaoTxt, acaoFn, ms) {
     const a = $('aviso');
     const b = $('aviso-acao');
-    $('aviso-txt').textContent = txt;
+    tx($('aviso-txt'), txt);
     b.hidden = !acaoTxt;
-    b.textContent = acaoTxt || '';
+    tx(b, acaoTxt || '');
     b.onclick = acaoFn ? () => { esconderAviso(); acaoFn(); } : null;
     a.classList.add('ver');
     clearTimeout(avisoRelogio);
@@ -421,19 +530,25 @@
 
   function render() {
     if (document.body.dataset.tela !== 'app') return;
-    const pessoas = S.aba === 'pessoas';
-    ['pessoas', 'deps'].forEach(a => {
+    if (!S.admin && S.aba === 'painel') S.aba = 'pessoas';
+    $('aba-painel').hidden = !S.admin;
+    document.querySelector('.abas-itens').classList.toggle('tres', S.admin);
+    ['pessoas', 'deps', 'painel'].forEach(a => {
       const b = $('aba-' + a);
       b.setAttribute('aria-selected', String(S.aba === a));
       b.tabIndex = S.aba === a ? 0 : -1;
+      $('painel-' + a).hidden = S.aba !== a;
     });
-    $('titulo').textContent = pessoas ? 'Pessoas' : 'Departamentos';
-    $('ferramentas').hidden = !pessoas;
-    $('painel-pessoas').hidden = !pessoas;
-    $('painel-deps').hidden = pessoas;
-    $('n-pessoas').textContent = String(S.pessoas.length);
-    $('n-deps').textContent = String(encaminhados().length);
-    if (pessoas) renderPessoas(); else renderDeps();
+    $('tela-app').dataset.aba = S.aba;
+    posicionarLente();
+    tx($('titulo'), S.aba === 'pessoas' ? 'Pessoas' : S.aba === 'deps' ? 'Departamentos' : 'Painel');
+    $('ferramentas').hidden = S.aba !== 'pessoas';
+    $('filtros').hidden = S.aba !== 'painel';
+    tx($('n-pessoas'), String(S.pessoas.length));
+    tx($('n-deps'), String(encaminhados().length));
+    if (S.aba === 'pessoas') renderPessoas();
+    else if (S.aba === 'deps') renderDeps();
+    else renderPainel();
     renderFicha();
     status();
   }
@@ -466,7 +581,7 @@
     document.querySelectorAll('[data-filtro]').forEach(b => {
       b.setAttribute('aria-pressed', String(b.dataset.filtro === S.filtro));
       const n = b.querySelector('.n');
-      if (n) n.textContent = String(visiveis(b.dataset.filtro).length);
+      if (n) tx(n, String(visiveis(b.dataset.filtro).length));
     });
     const lista = visiveis();
     const vazio = $('vazio');
@@ -507,9 +622,9 @@
   function renderDeps() {
     const enc = encaminhados();
     const semResp = enc.filter(p => !p.resp).length;
-    $('deps-topo').textContent = enc.length
+    tx($('deps-topo'), enc.length
       ? enc.length + (enc.length === 1 ? ' pessoa encaminhada' : ' pessoas encaminhadas') + (semResp ? ' · ' + semResp + ' sem responsável anotado' : ' · todas com responsável')
-      : 'Quem escolher um departamento aparece aqui.';
+      : 'Quem escolher um departamento aparece aqui.');
     const nomes = S.deps.slice();
     enc.forEach(p => { if (nomes.indexOf(p.depto) < 0) nomes.push(p.depto); });
     const blocos = [];
@@ -595,6 +710,7 @@
       h('h2', { id: 'ficha-nome', tabindex: '-1', text: p.nome }),
       h('p', { class: 'pessoa-meta' }, [tagDecisao(p.decisao), h('span', { class: 'tag tag-origem', text: p.origem })]),
       p.quando ? h('p', { class: 'pessoa-data', text: 'Decidiu em ' + dataBr(p.quando) + ' · ' + textoDias(p) }) : null,
+      p.nasc ? h('p', { class: 'pessoa-nasc', text: 'Nasceu em ' + p.nasc + (idade(p.nasc) != null ? ' · ' + idade(p.nasc) + (idade(p.nasc) === 1 ? ' ano' : ' anos') : '') }) : null,
       p.whats ? h('p', { class: 'pessoa-fone', text: p.whats }) : null,
     ]));
     if (p.fone) {
@@ -627,7 +743,7 @@
 
     // atendimento: qualquer pessoa da equipe continua o atendimento (mesmo que seja de outra) ou repassa
     const minha = !!S.eu && p.atendente === S.eu;
-    const possoAgir = !!S.eu && S.equipe.indexOf(S.eu) >= 0;
+    const possoAgir = !!S.eu;
     const g = h('div', { class: 'g' });
     g.append(h('div', { class: 'celula' }, [
       p.atendente
@@ -660,6 +776,22 @@
     }
     corpo.append(h('h3', { class: 'g-rot', text: 'Atendimento' }), g);
 
+    // observações: endereço, recados, o que a equipe quiser anotar (coluna Observações da planilha)
+    const obs = h('textarea', {
+      rows: '3', maxlength: String(OBS_MAX), placeholder: 'Endereço, melhor horário para falar, recados…',
+      'data-texto': 'obs', 'data-longo': '1', 'data-foco': 'obs', 'aria-labelledby': 'rot-obs', 'aria-describedby': 'obs-dica',
+      autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'enter',
+    });
+    obs.value = p.obs;
+    corpo.append(h('h3', { class: 'g-rot', id: 'rot-obs', text: 'Observações' }),
+      h('div', { class: 'texto obs', 'aria-busy': S.salvando[p.id + '|obs'] ? 'true' : null }, [
+        obs,
+        h('div', { class: 'obs-pe' }, [
+          h('p', { class: 'obs-dica', id: 'obs-dica', text: 'Vai para a coluna Observações da planilha. Enter pula linha.' }),
+          h('button', { type: 'button', class: 'btn-salvar', 'data-acao': 'salvar-texto', 'data-alvo': 'obs', 'data-foco': 'salvar-obs', disabled: true, text: 'Salvar' }),
+        ]),
+      ]));
+
     // jornada: as perguntas da planilha, com a resposta à direita; toque para mudar
     const ol = h('ol', { class: 'g passos' });
     PASSOS.forEach(q => {
@@ -673,8 +805,10 @@
         'aria-expanded': agora ? null : String(aberto),
       }, [
         iconePasso(p, q, agora),
-        h('span', { class: 'p-txt', id: 'q-ed-' + q.k, text: q.curto }),
-        h('span', { class: 'p-val' + (agora ? ' agora' : ''), text: agora ? 'Agora' : v || 'Sem resposta' }),
+        h('span', { class: 'p-meio' }, [
+          h('span', { class: 'p-txt', id: 'q-ed-' + q.k, text: q.curto }),
+          h('span', { class: 'p-val' + (agora ? ' agora' : ''), text: agora ? 'Agora' : v || 'Sem resposta' }),
+        ]),
         agora ? null : icone('chevron-right', 'chev'),
       ]));
       if (aberto) li.append(h('div', { class: 'passo-editor' }, controle(p, q, 'ed')));
@@ -793,19 +927,20 @@
     else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primeiro.focus(); }
   }
 
+  const textoLimpo = c => c.dataset.longo ? limparLongo(c.value, OBS_MAX) : limpar(c.value, c.maxLength > 0 ? c.maxLength : 400);
   function atualizarSujo(campo) {
     const p = achar(S.aberta);
     const botao = campo.parentElement && campo.parentElement.querySelector('[data-acao="salvar-texto"]');
     if (!p || !botao) return;
-    botao.disabled = limpar(campo.value, campo.maxLength > 0 ? campo.maxLength : 400) === p[campo.dataset.texto];
+    botao.disabled = textoLimpo(campo) === (campo.dataset.longo ? limparLongo(p[campo.dataset.texto]) : p[campo.dataset.texto]);
   }
 
   function salvarTexto(campo) {
     const p = achar(S.aberta);
     if (!p || !campo) return;
     const k = campo.dataset.texto;
-    const v = limpar(campo.value, campo.maxLength > 0 ? campo.maxLength : 400);
-    if (v !== p[k]) salvar(p, k, v);
+    const v = textoLimpo(campo);
+    if (v !== (campo.dataset.longo ? limparLongo(p[k]) : p[k])) salvar(p, k, v);
     else atualizarSujo(campo);
   }
 
@@ -814,10 +949,6 @@
   function salvar(p, campo, para, desfazendo, msgOk) {
     const de = p[campo];
     if (de === para) return;
-    if (S.equipe.length && S.equipe.indexOf(S.eu) < 0) {
-      aviso('Escolha quem você é antes de mudar algo.');
-      return;
-    }
     const id = p.id;
     const chave = id + '|' + campo;
     p[campo] = para; // a tela já mostra a mudança; se não salvar, volta
@@ -827,7 +958,7 @@
     render();
     S.fila = S.fila.then(async () => {
       try {
-        const r = await api({ acao: 'salvar', token: S.token, id: id, campo: campo, de: de, para: para, por: S.eu || '' });
+        const r = await api({ acao: 'salvar', token: S.token, id: id, campo: campo, de: de, para: para });
         if (r.ok) {
           if (r.pessoa) trocar(r.pessoa);
           if (desfazendo) aviso('Mudança desfeita');
@@ -842,7 +973,6 @@
           const q = achar(id);
           if (q && q[campo] === para) q[campo] = de;
           aviso(msgDe(r, 'Não deu para salvar. Tente de novo.'), null, null, 5000);
-          if (r.erro === 'quem') { S.eu = ''; apagar(K_EU); S.fila.then(() => { fecharFicha(true); mostrarQuem(); }); }
         }
       } catch (e) {
         if (!e.sessao) {
@@ -863,14 +993,14 @@
   /* ---------------- conta ---------------- */
 
   function atualizarEu() {
-    $('eu-ini').textContent = S.eu ? iniciais(S.eu) : '?';
+    tx($('eu-ini'), S.eu ? iniciais(S.eu) : '?');
     $('btn-eu').setAttribute('aria-label', S.eu ? 'Sua conta: ' + S.eu : 'Sua conta');
   }
   function abrirMenu() {
     const m = $('menu-eu');
     m.replaceChildren(
-      h('p', { class: 'menu-quem' }, S.eu ? ['Você é', h('b', { text: S.eu })] : 'Nenhum nome escolhido'),
-      h('button', { type: 'button', 'data-menu': 'trocar' }, [icone('user-pen'), S.eu ? 'Trocar meu nome' : 'Escolher meu nome']),
+      h('p', { class: 'menu-quem' }, ['Você é', h('b', { text: S.eu || 'Equipe do DIM' }), S.usuario ? h('span', { class: 'menu-usuario', text: S.usuario + (S.admin ? ' · admin' : '') }) : null]),
+      h('button', { type: 'button', 'data-menu': 'senha' }, [icone('key-round'), 'Trocar minha senha']),
       h('button', { type: 'button', 'data-menu': 'sair', class: 'perigo' }, [icone('log-out'), 'Sair deste aparelho']));
     m.hidden = false;
     // abre logo abaixo do botão da conta, alinhado pela direita
@@ -889,11 +1019,439 @@
   function sair() {
     S.token = '';
     S.eu = '';
+    S.usuario = '';
+    S.admin = false;
     S.pessoas = [];
+    S.aba = 'pessoas';
+    S.painel = Object.assign({}, PAINEL_PADRAO);
     apagar(K_SESSAO);
-    apagar(K_EU);
     fecharFicha(true);
-    mostrarEntrar('Você saiu. Para voltar, digite a senha da equipe.');
+    mostrarEntrar('Você saiu. Para voltar, entre com seu usuário e senha.');
+  }
+
+  // a lente de vidro da barra de abas acompanha a aba escolhida (as abas têm o tamanho do nome)
+  function posicionarLente() {
+    const itens = document.querySelector('.abas-itens');
+    const sel = $('aba-' + S.aba);
+    if (!itens || !sel || sel.hidden || !sel.offsetWidth) return;
+    itens.style.setProperty('--lx', sel.offsetLeft + 'px');
+    itens.style.setProperty('--lw', sel.offsetWidth + 'px');
+    itens.classList.add('lente');
+  }
+
+  /* ---------------- painel (só para quem é admin na aba Equipe) ---------------- */
+
+  const FAIXAS = [
+    { rot: 'Até 11', ate: 11 }, { rot: '12 a 17', ate: 17 }, { rot: '18 a 29', ate: 29 },
+    { rot: '30 a 44', ate: 44 }, { rot: '45 a 59', ate: 59 }, { rot: '60 ou mais', ate: 999 },
+  ];
+  const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const pct = (n, t) => (t ? Math.round(n * 100 / t) : 0);
+  const plural = (n, um, varios) => fmt(n) + ' ' + (n === 1 ? um : varios);
+  const diaIni = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d; };
+  const ddmm = d => String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
+  const isoDia = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const encaminhada = p => !!p.depto && p.fica !== 'Não';
+  const tabelasAbertas = new Set(); // "Ver em tabela" continua aberto quando a lista atualiza sozinha
+  function lerDataCampo(v) { // aaaa-mm-dd do campo de data
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || '');
+    if (!m) return null;
+    const d = new Date(+m[1], +m[2] - 1, +m[3]);
+    return d.getMonth() === +m[2] - 1 && d.getDate() === +m[3] ? d : null;
+  }
+
+  // período escolhido: limites em ms (null = sem limite) e o texto que o descreve
+  function periodo() {
+    const P = S.painel;
+    const hoje = diaIni(Date.now());
+    const fimHoje = hoje.getTime() + DIA - 1;
+    if (P.periodo === '7' || P.periodo === '30' || P.periodo === '90') {
+      const n = +P.periodo;
+      return { de: new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - n + 1).getTime(), ate: fimHoje, txt: 'Nos últimos ' + n + ' dias' };
+    }
+    if (P.periodo === 'mes') return { de: new Date(hoje.getFullYear(), hoje.getMonth(), 1).getTime(), ate: fimHoje, txt: 'Neste mês' };
+    if (P.periodo === 'mes-ant') {
+      const ini = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1);
+      return { de: ini.getTime(), ate: new Date(hoje.getFullYear(), hoje.getMonth(), 1).getTime() - 1, txt: 'Em ' + MES[ini.getMonth()] + '/' + ini.getFullYear() };
+    }
+    if (P.periodo === 'datas') {
+      let a = lerDataCampo(P.de);
+      let b = lerDataCampo(P.ate);
+      if (a && b && a > b) { const t = a; a = b; b = t; }
+      const txt = a && b ? 'De ' + dataBr(a) + ' a ' + dataBr(b) : a ? 'Desde ' + dataBr(a) : b ? 'Até ' + dataBr(b) : 'Desde o início';
+      return { de: a ? a.getTime() : null, ate: b ? new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1).getTime() - 1 : null, txt: txt };
+    }
+    return { de: null, ate: null, txt: 'Desde o início' };
+  }
+
+  function filtradas(per) {
+    const P = S.painel;
+    return S.pessoas.filter(p => {
+      if (per.de != null || per.ate != null) {
+        if (!p.quando || (per.de != null && p.quando < per.de) || (per.ate != null && p.quando > per.ate)) return false;
+      }
+      if (P.pessoa === NINGUEM ? !!p.atendente : P.pessoa && p.atendente !== P.pessoa) return false;
+      if (P.dep === SEM_DEP ? encaminhada(p) : P.dep && p.depto !== P.dep) return false;
+      return true;
+    });
+  }
+
+  // quem aparece no painel: a equipe de agora e quem ainda está anotado em alguma pessoa
+  function equipePainel() {
+    const nomes = S.equipe.slice();
+    S.pessoas.forEach(p => { if (p.atendente && nomes.indexOf(p.atendente) < 0) nomes.push(p.atendente); });
+    return nomes.sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }
+  function depsPainel() {
+    const d = S.deps.slice();
+    S.pessoas.forEach(p => { if (p.depto && d.indexOf(p.depto) < 0) d.push(p.depto); });
+    return d;
+  }
+  function opcoes(sel, lista, valor) {
+    const atual = lista.some(o => o[0] === valor) ? valor : '';
+    sel.replaceChildren.apply(sel, lista.map(o => { const e = h('option', { text: o[1] }); e.value = o[0]; return e; }));
+    sel.value = atual;
+    return atual;
+  }
+  function prepararFiltros() {
+    const P = S.painel;
+    P.pessoa = opcoes($('f-pessoa'), [['', 'Toda a equipe']].concat(equipePainel().map(n => [n, n]), [[NINGUEM, 'Sem ninguém atendendo']]), P.pessoa);
+    P.dep = opcoes($('f-dep'), [['', 'Todos os departamentos']].concat(depsPainel().map(n => [n, n]), [[SEM_DEP, 'Sem departamento ainda']]), P.dep);
+    $('f-periodo').value = P.periodo;
+    $('f-datas').hidden = P.periodo !== 'datas';
+    $('f-de').value = P.de;
+    $('f-ate').value = P.ate;
+    const hoje = isoDia(new Date());
+    $('f-de').max = hoje;
+    $('f-ate').max = hoje;
+    $('f-limpar').hidden = P.periodo === 'tudo' && !P.pessoa && !P.dep;
+    [['f-periodo', P.periodo !== 'tudo'], ['f-pessoa', !!P.pessoa], ['f-dep', !!P.dep]].forEach(x => {
+      const sel = $(x[0]);
+      const f = sel.closest('.filtro');
+      f.classList.toggle('ativo', x[1]);
+      tx(f.querySelector('.filtro-val'), sel.selectedOptions[0] ? sel.selectedOptions[0].text : '');
+    });
+  }
+
+  /* peças do painel */
+  function kpi(rot, v, classe, ic, sub) {
+    return h('div', { class: 'kpi' + (classe ? ' ' + classe : '') }, [
+      h('p', { class: 'kpi-rot' }, [ic ? icone(ic, 'kpi-ic') : null, h('span', { text: rot })]),
+      h('p', { class: 'kpi-v', text: fmt(v) }),
+      sub ? h('p', { class: 'kpi-sub', text: sub }) : null,
+    ]);
+  }
+  function tabela(cab, linhas) {
+    return h('div', { class: 'tab-rolar' }, h('table', { class: 'tab' }, [
+      h('thead', null, h('tr', null, cab.map((c, i) => h('th', { scope: 'col', class: i ? 'num' : null, text: c })))),
+      h('tbody', null, linhas.map(l => h('tr', null, l.map((c, i) => (i
+        ? h('td', { class: 'num' + (c && c.classe ? ' ' + c.classe : '') }, c && c.no ? c.no : String(c))
+        : h('th', { scope: 'row' }, c instanceof Node ? c : String(c))))))),
+    ]));
+  }
+  function card(tit, sub, corpo, extra) {
+    extra = extra || {};
+    return h('section', { class: 'card' + (extra.largo ? ' largo' : ''), 'aria-labelledby': extra.id }, [
+      h('div', { class: 'card-cab' }, [
+        h('h2', { class: 'card-tit', id: extra.id, text: tit }),
+        sub ? h('p', { class: 'card-sub', text: sub }) : null,
+      ]),
+      corpo,
+      extra.nota ? h('p', { class: 'card-nota', text: extra.nota }) : null,
+      extra.tabela ? h('details', { class: 'ver-tabela', 'data-card': extra.id, open: tabelasAbertas.has(extra.id) }, [
+        h('summary', null, [h('span', { text: 'Ver em tabela' }), icone('chevron-down')]),
+        extra.tabela,
+      ]) : null,
+    ]);
+  }
+  // barras deitadas: rótulo e número em cima, barra fina embaixo
+  function barras(itens, max) {
+    return h('div', { class: 'barras' }, itens.map(it => {
+      const v = h('span', { class: 'barra-v' });
+      v.style.setProperty('--w', (max ? (it.n ? Math.max(1.5, it.n * 100 / max) : 0) : 0) + '%');
+      return h('div', { class: 'barra', tabindex: '0', 'data-dica': it.dica }, [
+        h('span', { class: 'barra-rot', text: it.rot }),
+        h('span', { class: 'barra-n', text: fmt(it.n) }),
+        h('span', { class: 'barra-trilho', 'aria-hidden': 'true' }, v),
+      ]);
+    }));
+  }
+  function vazioCard(txt) { return h('p', { class: 'card-vazio', text: txt }); }
+
+  // marcas do eixo: 0, passo, 2 passos… até passar do maior valor (no máximo 5 linhas)
+  function escala(max) {
+    if (max <= 0) return [0, 1];
+    const passo = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find(s => max / s <= 4) || Math.ceil(max / 4);
+    const out = [];
+    for (let v = 0; ; v += passo) { out.push(v); if (v >= max) break; }
+    return out;
+  }
+
+  // decisões por dia, semana ou mês, conforme o tamanho do período
+  function serieTempo(F, per) {
+    const datas = F.map(p => p.quando).filter(Boolean);
+    if (!datas.length) return null;
+    const ini = diaIni(per.de != null ? per.de : Math.min.apply(null, datas));
+    const fim = diaIni(per.ate != null ? Math.min(per.ate, Date.now()) : Date.now());
+    const dias = Math.round((fim - ini) / DIA) + 1;
+    const modo = dias <= 31 ? 'dia' : dias <= 26 * 7 ? 'semana' : 'mes';
+    const chave = ms => {
+      const d = diaIni(ms);
+      if (modo === 'dia') return d.getTime();
+      if (modo === 'semana') return new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7).getTime();
+      return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+    };
+    const baldes = [];
+    const ultimo = chave(fim.getTime());
+    for (let c = new Date(chave(ini.getTime())); c.getTime() <= ultimo && baldes.length < 400;) {
+      baldes.push({ t: c.getTime(), n: 0 });
+      c = modo === 'dia' ? new Date(c.getFullYear(), c.getMonth(), c.getDate() + 1)
+        : modo === 'semana' ? new Date(c.getFullYear(), c.getMonth(), c.getDate() + 7)
+          : new Date(c.getFullYear(), c.getMonth() + 1, 1);
+    }
+    const onde = {};
+    baldes.forEach((b, i) => { onde[b.t] = i; });
+    F.forEach(p => { if (p.quando) { const i = onde[chave(p.quando)]; if (i != null) baldes[i].n++; } });
+    const anos = new Set(baldes.map(b => new Date(b.t).getFullYear())).size > 1;
+    baldes.forEach(b => {
+      const d = new Date(b.t);
+      b.rot = modo === 'mes' ? MES[d.getMonth()] + (anos ? '/' + String(d.getFullYear()).slice(2) : '') : ddmm(d);
+      b.longo = modo === 'dia' ? dataBr(d) : modo === 'semana' ? 'Semana de ' + ddmm(d) : MES[d.getMonth()] + '/' + d.getFullYear();
+    });
+    return { modo: modo, baldes: baldes };
+  }
+
+  function colunas(serie) {
+    const B = serie.baldes;
+    const ticks = escala(Math.max.apply(null, B.map(b => b.n)));
+    const topo = ticks[ticks.length - 1];
+    let pico = 0;
+    B.forEach((b, i) => { if (b.n > B[pico].n) pico = i; });
+    const cada = Math.ceil(B.length / 6);
+    const eixo = h('div', { class: 'col-eixo', 'aria-hidden': 'true' }, ticks.map(t => {
+      const l = h('span', { class: 'col-linha' + (t === 0 ? ' base' : '') }, h('span', { class: 'col-y', text: fmt(t) }));
+      l.style.setProperty('--y', (t * 100 / topo) + '%');
+      return l;
+    }));
+    const area = h('div', { class: 'col-area' }, B.map((b, i) => {
+      const c = h('div', { class: 'col', 'data-dica': b.longo + ': ' + plural(b.n, 'decisão', 'decisões') }, [
+        h('span', { class: 'col-b' + (b.n ? '' : ' zero') }),
+        i === pico && b.n ? h('span', { class: 'col-pico', text: fmt(b.n) }) : null,
+        i % cada === 0 || i === B.length - 1 && B.length <= 7 ? h('span', { class: 'col-x', text: b.rot }) : null,
+      ]);
+      c.style.setProperty('--h', (b.n * 100 / topo) + '%');
+      return c;
+    }));
+    const nome = { dia: 'por dia', semana: 'por semana', mes: 'por mês' }[serie.modo];
+    return h('div', {
+      class: 'colunas', role: 'img',
+      'aria-label': 'Decisões ' + nome + ', o maior número foi ' + fmt(B[pico].n) + ' em ' + B[pico].longo + '. Os números estão em Ver em tabela.',
+    }, [eixo, area]);
+  }
+
+  function renderPainel() {
+    prepararFiltros();
+    const per = periodo();
+    const F = filtradas(per);
+    const total = F.length;
+    const P = S.painel;
+    const filtrando = P.periodo !== 'tudo' || !!P.pessoa || !!P.dep;
+    const min = Math.floor((Date.now() - S.ultima) / 6e4);
+    const resumo = $('painel-resumo');
+    resumo.classList.toggle('alerta', S.offline);
+    tx(resumo, S.offline ? 'Sem conexão. Os números são da última vez que a lista carregou.'
+      : (filtrando ? 'Com os filtros: ' + plural(total, 'decisão', 'decisões') + ' de ' + fmt(S.pessoas.length)
+        : plural(total, 'decisão', 'decisões') + ' na planilha') +
+      ' · atualizado ' + (min < 1 ? 'agora' : min === 1 ? 'há 1 minuto' : 'há ' + min + ' minutos'));
+
+    const noDep = F.filter(p => etapa(p) === 'dep').length;
+    const andamento = F.filter(p => !concluida(p)).length;
+    const livres = F.filter(p => !concluida(p) && !p.atendente).length;
+    const paradas = F.filter(atrasado).length;
+    const kpis = h('div', { class: 'kpis' }, [
+      kpi('Decisões', total, 'heroi', null, per.txt),
+      kpi('Chegaram ao departamento', noDep, '', null, total ? pct(noDep, total) + '% das decisões' : 'nenhuma decisão'),
+      kpi('Em andamento', andamento, '', null, 'jornada ainda aberta'),
+      kpi('Sem atendente', livres, livres ? 'alerta' : '', livres ? 'triangle-alert' : null, livres ? 'precisam de alguém da equipe' : 'todas com alguém'),
+      kpi('Paradas há 30 dias ou mais', paradas, paradas ? 'alerta' : '', paradas ? 'clock' : null, paradas ? 'jornada sem terminar' : 'nenhuma parada'),
+    ]);
+    const m = $('metricas');
+    if (!total) {
+      m.replaceChildren(kpis, h('div', { class: 'vazio' }, [
+        icone('chart-column'),
+        h('h2', { text: S.pessoas.length ? 'Nada com esses filtros' : 'Ainda não há decisões' }),
+        h('p', { text: S.pessoas.length ? 'Mude o período, a pessoa ou o departamento.' : 'Quando alguém enviar uma decisão pela página, os números aparecem aqui.' }),
+        S.pessoas.length ? h('button', { type: 'button', class: 'btn-sec', 'data-acao': 'limpar-painel', text: 'Limpar filtros' }) : null,
+      ]));
+      return;
+    }
+
+    // 1. jornada
+    const passos = [
+      ['Decisões', total],
+      ['Boas-vindas enviadas', F.filter(p => p.boas === 'Sim').length],
+      ['Responderam', F.filter(p => p.resposta === 'Sim').length],
+      ['Vão ficar na AD Brás', F.filter(p => p.fica === 'Sim').length],
+      ['Chegaram ao departamento', noDep],
+    ];
+    const naoFicam = F.filter(p => p.fica === 'Não').length;
+    const cJornada = card('Jornada', 'Quantas pessoas passaram por cada etapa', barras(passos.map(x => ({
+      rot: x[0], n: x[1], dica: x[0] + ': ' + plural(x[1], 'pessoa', 'pessoas') + ' · ' + pct(x[1], total) + '% das decisões',
+    })), total), {
+      id: 'c-jornada',
+      nota: naoFicam ? (naoFicam === 1 ? '1 pessoa disse que não vai ficar na AD Brás.' : fmt(naoFicam) + ' pessoas disseram que não vão ficar na AD Brás.') : '',
+      tabela: tabela(['Etapa', 'Pessoas', '% das decisões'], passos.map(x => [x[0], fmt(x[1]), pct(x[1], total) + '%'])),
+    });
+
+    // 2. ao longo do tempo
+    const serie = serieTempo(F, per);
+    const nomeModo = serie ? { dia: 'dia', semana: 'semana', mes: 'mês' }[serie.modo] : 'dia';
+    const cTempo = card('Decisões por ' + nomeModo, serie ? 'Passe o dedo ou o mouse nas colunas para ver cada ' + nomeModo : '',
+      serie ? colunas(serie) : vazioCard('As decisões sem data não entram aqui.'), {
+        id: 'c-tempo',
+        tabela: serie ? tabela([serie.modo === 'semana' ? 'Semana de' : serie.modo === 'mes' ? 'Mês' : 'Dia', 'Decisões'],
+          serie.baldes.map(b => [serie.modo === 'semana' ? ddmm(new Date(b.t)) : b.longo, fmt(b.n)])) : null,
+      });
+
+    // 3. tipo de decisão: uma barra dividida, com legenda
+    const tipos = DECISOES.map((d, i) => ({ rot: DECISAO_CURTA[d], n: F.filter(p => p.decisao === d).length, c: i }));
+    const somaT = tipos.reduce((s, t) => s + t.n, 0);
+    const barraTipos = h('div', { class: 'seg-barra' }, tipos.filter(t => t.n).map(t => {
+      const s = h('span', { class: 'seg-b dc' + t.c, 'data-dica': t.rot + ': ' + plural(t.n, 'pessoa', 'pessoas') + ' · ' + pct(t.n, somaT) + '%' },
+        pct(t.n, somaT) >= 18 ? h('span', { class: 'seg-pct', 'aria-hidden': 'true', text: pct(t.n, somaT) + '%' }) : null);
+      s.style.setProperty('flex-grow', String(t.n));
+      return s;
+    }));
+    const cTipo = card('Tipo de decisão', 'O que cada pessoa marcou na página', h('div', null, [
+      barraTipos,
+      h('ul', { class: 'legenda' }, tipos.map(t => h('li', null, [
+        h('span', { class: 'sw dc' + t.c, 'aria-hidden': 'true' }),
+        h('span', { class: 'leg-rot', text: t.rot }),
+        h('span', { class: 'leg-n', text: fmt(t.n) + ' · ' + pct(t.n, somaT) + '%' }),
+      ]))),
+    ]), { id: 'c-tipo', largo: true });
+
+    // 4. idade de quem decidiu
+    const idades = F.map(p => idade(p.nasc)).filter(a => a != null);
+    const semData = total - idades.length;
+    const faixas = FAIXAS.map((f, i) => ({ rot: f.rot, n: idades.filter(a => a <= f.ate && (i === 0 || a > FAIXAS[i - 1].ate)).length }));
+    const maxF = Math.max.apply(null, faixas.map(f => f.n));
+    const cIdade = card('Idade', 'Em anos, de quem informou a data de nascimento', idades.length
+      ? barras(faixas.map(f => ({ rot: f.rot, n: f.n, dica: f.rot + ' anos: ' + plural(f.n, 'pessoa', 'pessoas') + ' · ' + pct(f.n, idades.length) + '%' })), maxF)
+      : vazioCard('Ainda não há datas de nascimento. Elas chegam com as decisões novas, pela página do Janeiro Profético.'), {
+      id: 'c-idade',
+      nota: idades.length && semData ? plural(semData, 'pessoa', 'pessoas') + ' sem data de nascimento (decidiram antes de a página pedir).' : '',
+      tabela: idades.length ? tabela(['Idade', 'Pessoas', '%'], faixas.map(f => [f.rot, fmt(f.n), pct(f.n, idades.length) + '%'])) : null,
+    });
+
+    // 5. por departamento
+    const porDep = depsPainel().map(d => {
+      const L = F.filter(p => encaminhada(p) && p.depto === d);
+      return { rot: d, n: L.length, sem: L.filter(p => !p.resp).length };
+    });
+    const comGente = porDep.filter(x => x.n).sort((a, b) => b.n - a.n || a.rot.localeCompare(b.rot, 'pt-BR'));
+    const vazios = porDep.filter(x => !x.n && S.deps.indexOf(x.rot) >= 0).map(x => x.rot);
+    const maxD = comGente.length ? comGente[0].n : 0;
+    const cDep = card('Por departamento', 'Pessoas encaminhadas a cada departamento', comGente.length
+      ? barras(comGente.map(x => ({ rot: x.rot, n: x.n, dica: x.rot + ': ' + plural(x.n, 'pessoa', 'pessoas') + (x.sem ? ' · ' + fmt(x.sem) + ' sem quem recebeu anotado' : '') })), maxD)
+      : vazioCard('Ninguém foi encaminhado a um departamento com esses filtros.'), {
+      id: 'c-dep',
+      nota: comGente.length && vazios.length && !P.dep ? 'Ainda sem ninguém: ' + vazios.join(', ') + '.' : '',
+      tabela: comGente.length ? tabela(['Departamento', 'Pessoas', 'Sem quem recebeu'], comGente.map(x => [x.rot, fmt(x.n), fmt(x.sem)])) : null,
+    });
+
+    // 6. por pessoa da equipe: tabela no computador, lista no celular
+    const contas = (nome, L, livre) => ({
+      nome: nome, livre: livre, total: L.length, atendendo: L.filter(p => !concluida(p)).length,
+      concluidas: L.filter(concluida).length, paradas: L.filter(atrasado).length,
+    });
+    const avatar = x => h('span', { class: 'av av-mini' + (x.livre ? ' ninguem' : x.nome === S.eu ? ' av-eu' : ''), 'aria-hidden': 'true' },
+      x.livre ? icone('circle-dashed') : iniciais(x.nome));
+    let nomes = equipePainel();
+    if (P.pessoa === NINGUEM) nomes = [];
+    else if (P.pessoa) nomes = [P.pessoa];
+    const gente = nomes.map(n => contas(n, F.filter(p => p.atendente === n), false))
+      .sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, 'pt-BR'));
+    if (!P.pessoa || P.pessoa === NINGUEM) gente.push(contas('Sem ninguém', F.filter(p => !p.atendente), true));
+    const tabEquipe = tabela(['Pessoa', 'Atendendo', 'Concluídas', 'Paradas', 'Total'], gente.map(x => [
+      h('span', { class: 'tab-pessoa' }, [avatar(x), h('span', { text: x.nome })]),
+      fmt(x.atendendo), fmt(x.concluidas),
+      x.paradas ? { classe: 'alerta', no: [icone('clock', 'tab-ic'), fmt(x.paradas)] } : '0',
+      fmt(x.total),
+    ]));
+    tabEquipe.classList.add('so-largo');
+    const listaEquipe = h('ul', { class: 'eq-lista so-celular' }, gente.map(x => h('li', { class: 'eq' }, [
+      avatar(x),
+      h('span', { class: 'eq-txt' }, [
+        h('b', { class: 'eq-nome', text: x.nome }),
+        h('span', { class: 'eq-sub' }, [h('span', { text: fmt(x.atendendo) + ' atendendo' }), ' · ', h('span', { text: plural(x.concluidas, 'concluída', 'concluídas') })]),
+        x.paradas ? h('span', { class: 'eq-alerta' }, [icone('clock'), plural(x.paradas, 'parada', 'paradas')]) : null,
+      ]),
+      h('span', { class: 'eq-total' }, [h('b', { text: fmt(x.total) }), h('small', { text: 'no total' })]),
+    ])));
+    const cEquipe = card('Por pessoa da equipe', 'Paradas: jornada aberta há 30 dias ou mais',
+      gente.length ? h('div', null, [tabEquipe, listaEquipe]) : vazioCard('Ninguém da equipe ainda.'),
+      { id: 'c-equipe', largo: true });
+
+    m.replaceChildren(kpis, h('div', { class: 'cards' }, [cJornada, cTempo, cTipo, cIdade, cDep, cEquipe]));
+  }
+
+  // balão com o número exato: mouse em cima, toque ou foco do teclado
+  function mostrarDica(el) {
+    const d = $('dica');
+    if (!el || !el.dataset.dica) { d.hidden = true; return; }
+    tx(d, el.dataset.dica);
+    d.hidden = false;
+    const ref = el.querySelector('.col-b') || el.querySelector('.barra-trilho') || el;
+    const r = ref.getBoundingClientRect();
+    const w = d.offsetWidth;
+    const a = d.offsetHeight;
+    const x = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 8));
+    let y = r.top - a - 10;
+    if (y < 8) y = r.bottom + 10;
+    d.style.left = Math.round(x) + 'px';
+    d.style.top = Math.round(y) + 'px';
+  }
+
+  function ligarPainel() {
+    const P = () => S.painel;
+    $('f-periodo').addEventListener('change', e => {
+      P().periodo = e.target.value;
+      if (P().periodo === 'datas' && !P().de && !P().ate) {
+        P().ate = isoDia(new Date());
+        P().de = isoDia(new Date(Date.now() - 29 * DIA));
+      }
+      renderPainel();
+    });
+    $('f-pessoa').addEventListener('change', e => { P().pessoa = e.target.value; renderPainel(); });
+    $('f-dep').addEventListener('change', e => { P().dep = e.target.value; renderPainel(); });
+    $('f-de').addEventListener('change', e => { P().de = lerDataCampo(e.target.value) ? e.target.value : ''; renderPainel(); });
+    $('f-ate').addEventListener('change', e => { P().ate = lerDataCampo(e.target.value) ? e.target.value : ''; renderPainel(); });
+    const limparPainel = () => { S.painel = Object.assign({}, PAINEL_PADRAO); renderPainel(); $('f-periodo').focus(); };
+    $('f-limpar').addEventListener('click', limparPainel);
+    const m = $('metricas');
+    const alvo = e => { const el = e.target.closest && e.target.closest('[data-dica]'); return el && m.contains(el) ? el : null; };
+    m.addEventListener('pointerover', e => { if (e.pointerType !== 'touch') { const el = alvo(e); if (el) mostrarDica(el); } });
+    m.addEventListener('pointerout', e => {
+      if (e.pointerType === 'touch') return;
+      const el = alvo(e);
+      if (el && !(e.relatedTarget && el.contains(e.relatedTarget))) mostrarDica(null);
+    });
+    m.addEventListener('focusin', e => mostrarDica(alvo(e)));
+    m.addEventListener('focusout', () => mostrarDica(null));
+    m.addEventListener('click', e => {
+      if (e.target.closest('[data-acao="limpar-painel"]')) { limparPainel(); return; }
+      mostrarDica(alvo(e));
+    });
+    m.addEventListener('toggle', e => {
+      const d = e.target;
+      if (!d.dataset || !d.dataset.card) return;
+      if (d.open) tabelasAbertas.add(d.dataset.card); else tabelasAbertas.delete(d.dataset.card);
+    }, true);
+    document.addEventListener('click', e => { if (!m.contains(e.target)) mostrarDica(null); });
+    window.addEventListener('scroll', () => mostrarDica(null), { passive: true, capture: true });
+    window.addEventListener('resize', () => { mostrarDica(null); posicionarLente(); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(posicionarLente);
   }
 
   /* ---------------- eventos ---------------- */
@@ -904,23 +1462,29 @@
       ev.preventDefault();
       const btn = $('btn-entrar');
       if (btn.disabled) return;
+      const usuario = $('usuario').value.trim().toLowerCase();
       const senha = $('senha').value;
-      if (!senha.trim()) { $('erro-entrar').textContent = 'Digite a senha da equipe.'; $('senha').focus(); return; }
-      $('erro-entrar').textContent = '';
+      if (!usuario) { tx($('erro-entrar'), 'Digite o seu usuário.'); $('usuario').focus(); return; }
+      if (!senha.trim()) { tx($('erro-entrar'), 'Digite a sua senha.'); $('senha').focus(); return; }
+      tx($('erro-entrar'), '');
       btn.disabled = true;
       btn.classList.add('ocupado');
       try {
-        const r = await api({ acao: 'entrar', senha: senha });
+        const r = await api({ acao: 'entrar', usuario: usuario, senha: senha });
         if (!r.ok || typeof r.token !== 'string' || !TOKEN_OK.test(r.token)) {
-          $('erro-entrar').textContent = msgDe(r, 'Não deu para entrar.');
+          tx($('erro-entrar'), msgDe(r, 'Não deu para entrar.'));
           $('senha').select();
           return;
         }
         $('senha').value = '';
+        gravar(K_USUARIO, usuario);
+        $('usuario').value = usuario;
         guardarSessao(r.token, r.horas);
-        await primeiraCarga();
+        if (r.eu && typeof r.eu.usuario === 'string') S.usuario = r.eu.usuario;
+        if (r.trocar) mostrarSenha(true);
+        else await primeiraCarga();
       } catch (e) {
-        $('erro-entrar').textContent = 'Sem conexão. Confira a internet e tente de novo.';
+        tx($('erro-entrar'), 'Sem conexão. Confira a internet e tente de novo.');
       } finally {
         btn.disabled = false;
         btn.classList.remove('ocupado');
@@ -937,21 +1501,53 @@
     $('falhou-tentar').addEventListener('click', () => { if (S.token) primeiraCarga(); else mostrarEntrar(); });
     $('falhou-sair').addEventListener('click', sair);
 
-    // quem é você
-    $('lista-quem').addEventListener('click', e => {
-      const b = e.target.closest('[data-nome]');
-      if (!b) return;
-      S.eu = b.dataset.nome;
-      gravar(K_EU, S.eu);
-      mostrarApp();
-      aviso('Olá, ' + primeiroNome(S.eu) + '!');
+    // criar ou trocar a senha
+    $('form-senha').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const btn = $('btn-senha');
+      if (btn.disabled) return;
+      const atual = $('senha-atual').value;
+      const nova = $('senha-nova').value;
+      const erro = $('erro-senha');
+      let msg = '';
+      if (!S.senhaPrimeira && !atual.trim()) msg = 'Digite a senha de agora.';
+      else if (nova.trim().length < 10) msg = 'A senha nova precisa ter pelo menos 10 caracteres.';
+      else if (nova !== $('senha-repetir').value) msg = 'As duas senhas novas não estão iguais.';
+      if (msg) { tx(erro, msg); return; }
+      tx(erro, '');
+      btn.disabled = true;
+      btn.classList.add('ocupado');
+      try {
+        const r = await api({ acao: 'novaSenha', token: S.token, senha: nova, atual: S.senhaPrimeira ? '' : atual });
+        if (!r.ok || typeof r.token !== 'string' || !TOKEN_OK.test(r.token)) {
+          tx(erro, msgDe(r, 'Não deu para salvar a senha.'));
+          return;
+        }
+        ['senha-atual', 'senha-nova', 'senha-repetir'].forEach(id => { $(id).value = ''; });
+        guardarSessao(r.token, r.horas);
+        const primeira = S.senhaPrimeira;
+        await primeiraCarga();
+        if (document.body.dataset.tela === 'app') aviso(primeira ? 'Senha criada, ' + primeiroNome(S.eu) + '. Tudo pronto!' : 'Senha trocada');
+      } catch (e) {
+        if (!e.sessao) tx(erro, 'Sem conexão. Confira a internet e tente de novo.');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('ocupado');
+      }
     });
-    $('quem-pular').addEventListener('click', mostrarApp);
-    $('quem-voltar').addEventListener('click', mostrarApp);
+    $('ver-nova').addEventListener('click', () => {
+      const ver = $('senha-nova').type === 'password';
+      ['senha-atual', 'senha-nova', 'senha-repetir'].forEach(id => { $(id).type = ver ? 'text' : 'password'; });
+      $('ver-nova').setAttribute('aria-pressed', String(ver));
+      $('ver-nova').setAttribute('aria-label', ver ? 'Esconder as senhas' : 'Mostrar as senhas');
+      $('senha-nova').focus();
+    });
+    $('senha-voltar').addEventListener('click', mostrarApp);
+    $('senha-sair').addEventListener('click', sair);
 
     // abas (embaixo no celular, ao lado no computador)
-    const abas = [$('aba-pessoas'), $('aba-deps')];
-    abas.forEach((b, i) => {
+    const todas = [$('aba-pessoas'), $('aba-deps'), $('aba-painel')];
+    todas.forEach(b => {
       b.addEventListener('click', () => {
         if (S.aberta && !largo()) pedirFechar();
         S.aba = b.dataset.aba;
@@ -964,7 +1560,8 @@
         const vai = e.key === 'ArrowRight' || e.key === 'ArrowDown';
         if (!volta && !vai) return;
         e.preventDefault();
-        const outra = abas[1 - i];
+        const abas = todas.filter(x => !x.hidden);
+        const outra = abas[(abas.indexOf(b) + (vai ? 1 : abas.length - 1)) % abas.length];
         outra.click();
         outra.focus();
       });
@@ -978,7 +1575,7 @@
       const b = e.target.closest('[data-menu]');
       if (!b) return;
       fecharMenu();
-      if (b.dataset.menu === 'trocar') mostrarQuem();
+      if (b.dataset.menu === 'senha') mostrarSenha(false);
       if (b.dataset.menu === 'sair') sair();
     });
     document.addEventListener('click', e => {
@@ -1060,7 +1657,7 @@
     });
     ficha.addEventListener('input', e => { if (e.target.dataset.texto) atualizarSujo(e.target); });
     ficha.addEventListener('keydown', e => {
-      if (e.key === 'Enter' && e.target.dataset && e.target.dataset.texto && !e.isComposing && !(e.target.tagName === 'TEXTAREA' && e.shiftKey)) {
+      if (e.key === 'Enter' && e.target.dataset && e.target.dataset.texto && !e.target.dataset.longo && !e.isComposing && !(e.target.tagName === 'TEXTAREA' && e.shiftKey)) {
         e.preventDefault();
         e.target.blur(); // salva
       } else if (e.key === 'Escape') {
@@ -1076,6 +1673,8 @@
     if (LARGO.addEventListener) LARGO.addEventListener('change', ajustarLargura);
     else if (LARGO.addListener) LARGO.addListener(ajustarLargura);
 
+    ligarPainel();
+
     // mantém a lista em dia quando a equipe mexe ao mesmo tempo
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && Date.now() - S.ultima > 30000) recarregar(false);
@@ -1089,7 +1688,11 @@
   }
 
   function iniciar() {
-    S.eu = ler(K_EU) || '';
+    apagar(K_EU);
+    semViuvasNaPagina();
+    new MutationObserver(pedirSoltar).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class'] });
+    window.addEventListener('resize', pedirSoltar);
+    pedirSoltar();
     ligar();
     S.token = lerSessao();
     if (S.token) primeiraCarga(); else mostrarEntrar();
