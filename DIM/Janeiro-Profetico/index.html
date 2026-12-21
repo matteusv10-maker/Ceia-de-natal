@@ -125,40 +125,37 @@ body::before{
 .head h1{font-size:1.647rem;line-height:1.12;font-weight:700;letter-spacing:-.022em;margin-top:2px}  /* Title 1 */
 .head .sub{font-size:.882rem;line-height:1.35;color:var(--label-2);margin-top:3px}                 /* Subheadline */
 
-/* Lista agrupada ("inset grouped"): cabeçalho e rodapé alinhados ao início, como no iOS */
+/* Lista agrupada ("inset grouped"), com tudo centralizado */
 .group-title{
   font-size:.765rem;font-weight:400;line-height:1.385;text-transform:uppercase;letter-spacing:.02em;
-  color:var(--label-2);padding:0 16px var(--sp-1);
+  color:var(--label-2);padding:0 16px var(--sp-1);text-align:center;
 }
 .group{background:var(--cell);border-radius:var(--r-group);overflow:hidden}
 .group + .group-title,.footer + .group-title{margin-top:var(--sp-3)}
-.footer{font-size:.765rem;line-height:1.385;color:var(--label-2);padding:var(--sp-1) 16px 0;min-height:24px}  /* Footnote */
+.footer{font-size:.765rem;line-height:1.385;color:var(--label-2);padding:var(--sp-1) 16px 0;min-height:24px;text-align:center}  /* Footnote */
 .footer.note{min-height:0;text-align:center;padding:10px 0 0}
-.row{position:relative;display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;min-height:max(44px,2.6rem);padding:0 16px}
-.group > * + .row::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--sep);transform:scaleY(.5);transform-origin:top}
-.row label{flex:0 0 7rem;font-size:1rem;line-height:1.3;letter-spacing:-.022em;padding:.35rem 0}
+.row{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:max(58px,3.4rem);padding:8px 44px 6px}
+.group > * + .row::before{content:"";position:absolute;top:0;left:16px;right:16px;height:1px;background:var(--sep);transform:scaleY(.5);transform-origin:top}
+.row label{font-size:.765rem;line-height:1.3;color:var(--label-2);text-align:center}
 .row input{
-  flex:1 1 9rem;min-width:0;
+  width:100%;min-width:0;text-align:center;
   font:inherit;font-size:1rem;letter-spacing:-.022em;color:var(--label);
-  height:max(44px,2.6rem);border:0;background:transparent;outline:0;caret-color:var(--accent);
+  height:max(30px,1.9rem);border:0;background:transparent;outline:0;caret-color:var(--accent);
   text-overflow:ellipsis;
 }
 .row input::placeholder{color:var(--label-3);opacity:1}
 /* botão de apagar (×) do iOS: aparece no campo em edição que tem texto */
-.clear{display:none;flex:0 0 auto;align-items:center;justify-content:center;width:30px;height:44px;margin-right:-8px;border:0;background:transparent;color:var(--label-3)}
+.clear{display:none;position:absolute;right:6px;top:50%;margin-top:-22px;align-items:center;justify-content:center;width:36px;height:44px;border:0;background:transparent;color:var(--label-3)}
 .clear svg{width:17px;height:17px;display:block}
 .row:focus-within input:not(:placeholder-shown) + .clear{display:flex}
-.row .err{flex:0 0 100%;font-size:.765rem;line-height:1.31;color:var(--danger);padding:0 0 10px calc(7rem + 8px);margin-top:-6px}
+.row .err{font-size:.765rem;line-height:1.31;color:var(--danger);text-align:center;padding:0 0 4px}
 .row.invalid label{color:var(--danger)}
-/* letra grande: rótulo em cima do campo, e o erro acompanha */
-.group{container-type:inline-size}
-@container (max-width: calc(16rem + 40px)){.row .err{padding-left:0}.row input{height:auto;min-height:2.2rem;padding-bottom:.35rem}}
 
 /* Escolha única: lista com marca de seleção, como nos Ajustes do iOS */
-.opt{position:relative;display:flex;align-items:center;gap:12px;min-height:max(48px,2.8rem);padding:0 16px;cursor:pointer;user-select:none;transition:background .15s}
-.group > * + .opt::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--sep);transform:scaleY(.5);transform-origin:top}
-.opt .txt{flex:1;font-size:1rem;line-height:1.3;letter-spacing:-.022em;padding:.6rem 0}
-.opt .ok{flex:0 0 auto;width:17px;height:17px;color:var(--accent);opacity:0;transform:scale(.6);transition:opacity .15s,transform .25s var(--ease)}
+.opt{position:relative;display:flex;align-items:center;justify-content:center;min-height:max(48px,2.8rem);padding:0 44px;cursor:pointer;user-select:none;transition:background .15s}
+.group > * + .opt::before{content:"";position:absolute;top:0;left:16px;right:16px;height:1px;background:var(--sep);transform:scaleY(.5);transform-origin:top}
+.opt .txt{text-align:center;font-size:1rem;line-height:1.3;letter-spacing:-.022em;padding:.6rem 0}
+.opt .ok{position:absolute;right:16px;top:50%;margin-top:-8.5px;width:17px;height:17px;color:var(--accent);opacity:0;transform:scale(.6);transition:opacity .15s,transform .25s var(--ease)}
 .opt:has(input:checked){background:var(--accent-tint)}
 .opt input:checked ~ .txt{font-weight:600}
 .opt input:checked ~ .ok{opacity:1;transform:none}
@@ -236,7 +233,6 @@ body::before{
   .brand .verse figcaption::before{margin:0 auto 14px}
   .sheet{flex:0 0 460px;border-radius:24px;padding:clamp(24px,4.4svh,40px) 28px clamp(20px,3.6svh,32px);box-shadow:0 30px 80px rgba(6,10,40,.45)}
   .sheet .verse,.sign{display:none}
-  .head{text-align:left}
 }
 </style>
 </head>
