@@ -54,7 +54,7 @@
     eqAdminNovo: false, eqEnviando: false, acessoNovo: null,
     aba: 'pessoas', filtro: 'todos', busca: '', painel: Object.assign({}, PAINEL_PADRAO),
     aberta: '', editando: '', carregando: false, pendentes: 0, salvando: {},
-    fila: Promise.resolve(), recarregarDepois: false,
+    fila: Promise.resolve(), recarregarDepois: false, rolagem: {},
   };
   const $ = id => document.getElementById(id);
 
@@ -611,6 +611,56 @@
     ]);
   }
 
+  // No celular o quadro ganha uma barra com setas: passa de uma coluna à outra sem arrastar e mostra
+  // em qual coluna a pessoa está. O quadro guarda a posição, então atualizar a lista não volta ao começo.
+  function montarQuadro(el, quadro, chave) {
+    const velho = el.querySelector('.quadro');
+    if (velho) S.rolagem[chave] = velho.scrollLeft;
+    const onde = h('p', { class: 'knav-onde', 'aria-live': 'polite' });
+    const ant = h('button', { type: 'button', class: 'knav-seta', 'aria-label': 'Coluna anterior', 'aria-controls': el.id }, icone('chevron-left'));
+    const prox = h('button', { type: 'button', class: 'knav-seta', 'aria-label': 'Próxima coluna', 'aria-controls': el.id }, icone('chevron-right'));
+    const nav = h('div', { class: 'knav' }, [ant, onde, prox]);
+    el.replaceChildren(nav, quadro);
+    const cols = Array.from(quadro.children);
+    let atual = -1;
+    const indice = () => {
+      if (cols.length < 2) return 0;
+      if (quadro.scrollLeft >= quadro.scrollWidth - quadro.clientWidth - 2) return cols.length - 1;
+      const passo = cols[1].offsetLeft - cols[0].offsetLeft;
+      return Math.max(0, Math.min(cols.length - 1, Math.round(quadro.scrollLeft / passo)));
+    };
+    function mostrar() {
+      const i = indice();
+      if (i === atual) return;
+      atual = i;
+      const col = cols[i];
+      const nome = col ? col.querySelector('.kcab-nome').textContent : '';
+      onde.replaceChildren(h('span', { class: 'knav-nome', text: nome }),
+        h('span', { class: 'knav-pos', text: (i + 1) + ' de ' + cols.length }));
+      if (col) nav.style.setProperty('--kc', getComputedStyle(col).getPropertyValue('--kc').trim());
+      ant.setAttribute('aria-disabled', String(i === 0));
+      prox.setAttribute('aria-disabled', String(i >= cols.length - 1));
+    }
+    function ir(passo) {
+      const i = Math.max(0, Math.min(cols.length - 1, indice() + passo));
+      if (!cols[i]) return;
+      const suave = !window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+      quadro.scrollTo({ left: cols[i].offsetLeft - cols[0].offsetLeft, behavior: suave ? 'smooth' : 'auto' });
+      // se a pessoa desceu numa coluna longa, sobe até o começo do quadro para a coluna nova aparecer do topo
+      const topo = quadro.getBoundingClientRect().top - nav.offsetHeight - 22;
+      if (topo < 0) window.scrollTo({ top: window.scrollY + topo, behavior: suave ? 'smooth' : 'auto' });
+    }
+    ant.addEventListener('click', () => { if (ant.getAttribute('aria-disabled') !== 'true') ir(-1); });
+    prox.addEventListener('click', () => { if (prox.getAttribute('aria-disabled') !== 'true') ir(1); });
+    let quadroPedido = 0;
+    quadro.addEventListener('scroll', () => {
+      S.rolagem[chave] = quadro.scrollLeft;
+      if (!quadroPedido) quadroPedido = requestAnimationFrame(() => { quadroPedido = 0; mostrar(); });
+    }, { passive: true });
+    if (S.rolagem[chave]) quadro.scrollLeft = S.rolagem[chave];
+    mostrar();
+  }
+
   function renderPessoas() {
     document.querySelectorAll('[data-filtro]').forEach(b => {
       b.setAttribute('aria-pressed', String(b.dataset.filtro === S.filtro));
@@ -642,7 +692,7 @@
       quadro.append(coluna(et.k, et.nome, iconeEtapa(et.k), cartoes,
         i === 0 && !S.pessoas.length ? 'Quem registrar uma decisão aparece aqui.' : 'Ninguém nesta etapa'));
     });
-    el.replaceChildren(quadro);
+    montarQuadro(el, quadro, 'pessoas');
   }
 
   function renderDeps() {
@@ -660,7 +710,7 @@
       quadro.append(coluna('d' + i, dep, icone('building-2', 'kcab-ic'),
         doDep.map(p => p.resp ? cartao(p, 'Recebido por ' + p.resp, '') : cartao(p, 'Falta anotar quem recebeu', 'falta')), 'Ninguém ainda'));
     });
-    $('deps').replaceChildren(quadro);
+    montarQuadro($('deps'), quadro, 'deps');
   }
 
   /* ---------------- ficha da pessoa ---------------- */

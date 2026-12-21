@@ -49,7 +49,7 @@ button{-webkit-tap-highlight-color:transparent}
 
 /* ---------- texto: nada cortado com reticências e nenhuma palavra sozinha na última linha ---------- */
 /* balance onde o texto é curto ou centralizado; pretty no resto (quem não tem pretty fica com balance) */
-p,li,label,legend,summary,.l-nome,.l-sub,.kc-nome,.kc-sub,.kcab-nome,.kc-quem,.cel-txt,.p-txt,.p-val,.barra-rot,.eq-nome,.eq-sub,.l-quem,.tab-pessoa{text-wrap:balance;text-wrap:pretty}
+p,li,label,legend,summary,.l-nome,.l-sub,.kc-nome,.kc-sub,.kcab-nome,.kc-quem,.knav-nome,.cel-txt,.p-txt,.p-val,.barra-rot,.eq-nome,.eq-sub,.l-quem,.tab-pessoa{text-wrap:balance;text-wrap:pretty}
 h1,h2,h3,.sub,.nota,.nota-campo,.erro,.vazio p,.kpi-rot,.kpi-sub,.card-tit,.card-sub,.card-nota,.obs-dica,.proximo-q,.proximo-dica,
 .ficha-vazia p,.ficha-barra-nome,#aviso-txt,.quem-vazio,.sem-ninguem,.ficha-rodape,.pessoa-data,.pessoa-nasc,.pessoa-fora,.eq-nota,.dlg-tit,.dlg-txt{text-wrap:balance}
 
@@ -216,6 +216,22 @@ h1,h2,h3,.sub,.nota,.nota-campo,.erro,.vazio p,.kpi-rot,.kpi-sub,.card-tit,.card
 .kc-quem.minha{color:var(--accent-txt);font-weight:600}
 .kc-quem.livre{color:var(--txt-3)}
 @media (max-width:1023px){.quadro{scrollbar-width:none}.quadro::-webkit-scrollbar{display:none}}
+/* setas do kanban no celular: barra que acompanha a rolagem, com o nome e a posição da coluna */
+.knav{--kc:#9aa3b5;position:sticky;top:max(10px,env(safe-area-inset-top));z-index:6;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;
+  align-items:center;gap:8px;margin:0 0 12px;padding:4px;border:1px solid var(--vidro-borda);border-radius:999px;
+  background:rgba(24,24,30,.78);-webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);box-shadow:0 10px 28px rgba(0,0,0,.4)}
+.knav-seta{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.09);color:var(--txt);
+  cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s,opacity .2s,transform .12s var(--ease)}
+.knav-seta .ic{width:22px;height:22px}
+.knav-seta:active{transform:scale(.92);background:rgba(255,255,255,.16)}
+.knav-seta[aria-disabled="true"]{opacity:.28;cursor:default}
+.knav-seta[aria-disabled="true"]:active{transform:none;background:rgba(255,255,255,.09)}
+.knav-seta:focus-visible{outline:2px solid var(--accent-txt);outline-offset:2px}
+.knav-onde{display:flex;flex-direction:column;align-items:center;min-width:0;margin:0;text-align:center;line-height:1.2}
+.knav-nome{display:flex;align-items:center;justify-content:center;gap:7px;max-width:100%;font-size:var(--fs-sub);font-weight:600;color:var(--txt)}
+.knav-nome::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--kc)}
+.knav-pos{margin-top:2px;font-size:var(--fs-nota);color:var(--txt-2);font-variant-numeric:tabular-nums}
+@media (min-width:1024px){.knav{display:none}}
 
 /* ---------- abas: cápsula de vidro embaixo, com a lente que corre até a aba escolhida ---------- */
 .abas{position:fixed;z-index:30;left:50%;bottom:calc(14px + var(--seguro-b));transform:translateX(-50%);width:min(calc(100% - 32px),400px);padding:6px;
@@ -823,13 +839,13 @@ body[data-ficha="aberta"] .aviso{bottom:calc(20px + var(--seguro-b))}
   .girar,.spin,.btn-ic.girando .ic{animation-iteration-count:infinite!important}
 }
 @media (prefers-reduced-transparency:reduce){
-  .grupo,.g,.acao,.cartao,.seg,.busca,.btn-ic,.voltar,.abas,.menu,.aviso,.cab,.proximo,.ficha-caixa,.ficha-barra,.filtro{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  .grupo,.g,.acao,.cartao,.seg,.busca,.btn-ic,.voltar,.abas,.menu,.aviso,.cab,.proximo,.ficha-caixa,.ficha-barra,.filtro,.knav{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
   .cab{background:none}
   .grupo,.g,.acao,.cartao,.seg,.busca,.btn-ic,.voltar{background:#17171b}
-  .abas,.menu,.aviso,.ficha-barra{background:#1d1d22}
+  .abas,.menu,.aviso,.ficha-barra,.knav{background:#1d1d22}
   .ficha-caixa{background:#0c0c0f}
 }
 @supports not ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
   .grupo,.g,.acao,.cartao,.seg,.busca,.btn-ic,.voltar{background:#17171b}
-  .abas,.menu,.aviso,.ficha-barra{background:#1d1d22}
+  .abas,.menu,.aviso,.ficha-barra,.knav{background:#1d1d22}
 }
