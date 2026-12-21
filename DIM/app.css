@@ -311,6 +311,8 @@ h1,h2,h3,.sub,.nota,.nota-campo,.erro,.vazio p,.kpi-rot,.kpi-sub,.card-tit,.card
 .menu-quem{margin:0 0 4px;padding:12px 14px 12px;border-bottom:1px solid var(--linha);font-size:var(--fs-nota);color:var(--txt-2)}
 .menu-quem b{display:block;margin-top:2px;font-size:var(--fs-corpo);color:var(--txt)}
 .menu-usuario{display:block;margin-top:2px;color:var(--txt-3)}
+.menu a{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:0 14px;border-radius:14px;color:var(--txt);font-size:var(--fs-corpo);text-decoration:none}
+.link-guia{display:inline-flex;align-items:center;justify-content:center;color:var(--accent-txt);text-decoration:none}
 .menu button{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:0 14px;border:0;border-radius:14px;background:none;color:var(--txt);font-size:var(--fs-corpo);text-align:left;cursor:pointer}
 .menu .perigo{color:var(--no)}
 
@@ -433,7 +435,7 @@ p.celula.cel-txt{font-size:var(--fs-sub);color:var(--txt-2);line-height:1.45}
 body[data-ficha="aberta"] .aviso{bottom:calc(20px + var(--seguro-b))}
 
 @media (hover:hover){
-  .linha:hover,.passo-btn:hover,.acao-linha:hover,.trocar:hover,.nome-op:hover,.menu button:hover{background:rgba(255,255,255,.05)}
+  .linha:hover,.passo-btn:hover,.acao-linha:hover,.trocar:hover,.nome-op:hover,.menu button:hover,.menu a:hover{background:rgba(255,255,255,.05)}
   .barra:hover .barra-v,.col:hover .col-b{background:var(--accent-txt)}
   .seg-b:hover{filter:brightness(1.12)}
   .filtro:hover,.data-campo:hover{border-color:rgba(255,255,255,.16)}
