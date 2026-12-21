@@ -637,6 +637,23 @@
       });
     });
   }
+  /* ---------------- a barra do topo sai ao descer e volta ao subir ---------------- */
+  function barraTopo() {
+    const topo = document.querySelector('.topo');
+    if (!topo) return;
+    let ultimo = window.scrollY, pedido = 0;
+    function olha() {
+      pedido = 0;
+      const y = window.scrollY, dy = y - ultimo;
+      if (y < 120) { topo.classList.remove('some'); ultimo = y; return; }
+      if (Math.abs(dy) < 8) return;
+      topo.classList.toggle('some', dy > 0 && !topo.contains(document.activeElement));
+      ultimo = y;
+    }
+    window.addEventListener('scroll', () => { if (!pedido) pedido = requestAnimationFrame(olha); }, { passive: true });
+    topo.addEventListener('focusin', () => topo.classList.remove('some'));
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', barraTopo); else barraTopo();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);
   else iniciar();
 })();
