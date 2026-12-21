@@ -853,7 +853,7 @@
     } else if (!fim && !S.equipe.length) {
       g.append(h('p', { class: 'celula cel-txt ninguem', text: S.admin ? 'Para marcar quem atende, cadastre a equipe no Painel, em Equipe e acessos.' : 'Ainda não há equipe cadastrada. Peça a um admin do DIM.' }));
     }
-    corpo.append(h('h3', { class: 'g-rot', text: 'Atendimento' }), g);
+    const atendimento = [h('h3', { class: 'g-rot', text: 'Atendimento' }), g];
 
     // observações: endereço, recados, o que a equipe quiser anotar
     const obs = h('textarea', {
@@ -894,6 +894,8 @@
       ol.append(li);
     });
     corpo.append(h('h3', { class: 'g-rot', text: 'Jornada' }), ol);
+    // o atendimento fecha a ficha: tudo o mais vem antes
+    corpo.append(...atendimento);
     if (p.atualizado) corpo.append(h('p', { class: 'ficha-rodape', text: 'Última mudança: ' + p.atualizado }));
     frag.append(corpo);
     return frag;
@@ -2422,6 +2424,12 @@
   }
 
   function iniciar() {
+    // Liquid Glass: a refração do que fica atrás (filtro SVG no backdrop-filter) só existe nos navegadores Chromium;
+    // nos outros fica o vidro com desfoque, saturação e aro de luz
+    try {
+      const ua = navigator.userAgentData;
+      if (ua && Array.isArray(ua.brands) && ua.brands.some(b => /Chromium/i.test(b.brand))) document.documentElement.classList.add('lg-refr');
+    } catch (e) { /* sem refração */ }
     apagar(K_EU);
     semViuvasNaPagina();
     new MutationObserver(pedirSoltar).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class'] });
