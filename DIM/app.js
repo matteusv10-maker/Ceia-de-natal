@@ -1,7 +1,7 @@
-/* DIM · Acompanhamento de novos membros da AD Brás (versão 4)
-   Os dados ficam na planilha da equipe; esta página só conversa com o Apps Script
-   do DIM. Cada pessoa da equipe entra com o próprio usuário e senha; quem é quem vem
-   da sessão, conferida no servidor. Tudo que vem da planilha entra na tela como texto
+/* DIM · Acompanhamento de novos membros da AD Brás (versão 8)
+   Os dados ficam no servidor do DIM (Cloudflare); as planilhas de decisões só mandam as
+   pessoas para lá. Cada pessoa da equipe entra com o próprio usuário e senha; quem é quem
+   vem da sessão, conferida no servidor. Tudo que vem do servidor entra na tela como texto
    (textContent), nunca como HTML, e nada além da sessão e do usuário fica no aparelho. */
 (function () {
   'use strict';
@@ -9,7 +9,7 @@
   // não abre dentro de outro site (evita página falsa por cima)
   if (window.top !== window.self) { document.documentElement.hidden = true; return; }
 
-  const API = 'https://script.google.com/macros/s/AKfycbxU1m-BUkKANdtvatbQ6t6a3LjEuMpaw-TN1CzXVx9cDVhMVtsIV8DgVqcvkFs6Wua01w/exec';
+  const API = 'https://dim-sistema.dim-sistema.workers.dev/';
   const K_SESSAO = 'dim-acomp-sessao';
   const K_EU = 'dim-acomp-eu'; // da versão 3 (nome escolhido na mão): só é apagado
   const K_USUARIO = 'dim-acomp-usuario';
@@ -49,7 +49,9 @@
 
   const PAINEL_PADRAO = { periodo: 'tudo', de: '', ate: '', pessoa: '', dep: '' };
   const S = {
-    token: '', eu: '', usuario: '', admin: false, pessoas: [], equipe: [], deps: [], curto: {}, ultima: 0, offline: false,
+    token: '', eu: '', usuario: '', admin: false, pessoas: [], equipe: [], deps: [], curto: {}, ultima: 0, offline: false, versao: '',
+    variasFontes: false, modo: 'numeros', eq: null, eqErro: '', eqCarregando: false, eqAberto: '', eqNovo: false, eqNome: '',
+    eqAdminNovo: false, eqEnviando: false, acessoNovo: null,
     aba: 'pessoas', filtro: 'todos', busca: '', painel: Object.assign({}, PAINEL_PADRAO),
     aberta: '', editando: '', carregando: false, pendentes: 0, salvando: {},
     fila: Promise.resolve(), recarregarDepois: false,
@@ -304,6 +306,9 @@
     if (!/^\d{10,11}$/.test(o.fone)) o.fone = '';
     if (!lerNasc(o.nasc)) o.nasc = '';
     o.origem = typeof p.origem === 'string' && p.origem.trim() ? limpar(p.origem, 60) : ORIGEM_PADRAO;
+    o.etiqueta = typeof p.etiqueta === 'string' && p.etiqueta.trim() ? limpar(p.etiqueta, 30) : o.origem.toUpperCase();
+    o.adicionado = typeof p.adicionado === 'number' && isFinite(p.adicionado) ? p.adicionado : null;
+    o.naPlanilha = p.naPlanilha !== false;
     return o.nome ? o : null;
   }
   const achar = id => S.pessoas.find(p => p.id === id);
@@ -313,11 +318,15 @@
     const i = S.pessoas.findIndex(p => p.id === nova.id);
     if (i >= 0) S.pessoas[i] = nova; else S.pessoas.push(nova);
   }
+  // r.igual: nada mudou desde a última leitura deste aparelho (o servidor nem manda a lista de novo)
   function aplicarDados(r) {
-    S.pessoas = (Array.isArray(r.pessoas) ? r.pessoas : []).map(normalizar).filter(Boolean);
-    S.equipe = (Array.isArray(r.equipe) ? r.equipe : []).filter(n => typeof n === 'string' && n);
-    S.deps = (Array.isArray(r.departamentos) ? r.departamentos : []).filter(n => typeof n === 'string' && n);
-    S.curto = apelidos(S.equipe);
+    if (r.igual !== true) {
+      S.pessoas = (Array.isArray(r.pessoas) ? r.pessoas : []).map(normalizar).filter(Boolean);
+      S.equipe = (Array.isArray(r.equipe) ? r.equipe : []).filter(n => typeof n === 'string' && n);
+      S.deps = (Array.isArray(r.departamentos) ? r.departamentos : []).filter(n => typeof n === 'string' && n);
+      S.curto = apelidos(S.equipe);
+    }
+    S.versao = typeof r.versao === 'string' ? r.versao : '';
     if (r.eu && typeof r.eu.nome === 'string' && r.eu.nome) {
       S.eu = r.eu.nome;
       S.usuario = typeof r.eu.usuario === 'string' ? r.eu.usuario : '';
@@ -328,7 +337,7 @@
     S.offline = false;
   }
 
-  /* ---------------- conversa com o Apps Script ---------------- */
+  /* ---------------- conversa com o servidor do DIM ---------------- */
 
   function erroRede() { const e = new Error('rede'); e.rede = true; return e; }
 
@@ -341,7 +350,7 @@
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(corpo),
-        credentials: 'omit', cache: 'no-store', redirect: 'follow', referrerPolicy: 'no-referrer',
+        credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
         signal: ctrl.signal,
       });
       if (!resp.ok) throw erroRede();
@@ -378,8 +387,20 @@
     S.token = t;
     gravar(K_SESSAO, JSON.stringify({ t: t, ate: Date.now() + Math.min(Number(horas) || 12, 12) * 36e5 - 6e4 }));
   }
+  function esquecerSessao() {
+    S.versao = '';
+    S.eq = null;
+    S.eqErro = '';
+    S.eqAberto = '';
+    S.eqNovo = false;
+    S.eqNome = '';
+    S.acessoNovo = null;
+    S.modo = 'numeros';
+    fecharDialogo();
+  }
   function sessaoCaiu(msg) {
     S.token = '';
+    esquecerSessao();
     apagar(K_SESSAO);
     fecharFicha(true);
     S.pessoas = [];
@@ -441,7 +462,7 @@
       aplicarDados(r);
       depoisDeCarregar();
     } catch (e) {
-      if (!e.sessao) mostrarFalha('Não deu para falar com a planilha. Confira a internet e tente de novo.');
+      if (!e.sessao) mostrarFalha('Não deu para falar com o sistema. Confira a internet e tente de novo.');
     }
   }
 
@@ -454,11 +475,12 @@
     $('btn-atualizar').classList.add('girando');
     if (manual) status('Atualizando…');
     try {
-      const r = await api({ acao: 'dados', token: S.token });
+      const r = await api({ acao: 'dados', token: S.token, desde: S.versao });
       if (r.ok) {
+        const eraAdmin = S.admin;
         aplicarDados(r);
         atualizarEu();
-        render();
+        if (r.igual !== true || eraAdmin !== S.admin) render(); else status();
         if (manual) aviso('Lista atualizada');
       } else if (manual) {
         aviso(msgDe(r, 'Não deu para atualizar agora.'));
@@ -543,7 +565,9 @@
     posicionarLente();
     tx($('titulo'), S.aba === 'pessoas' ? 'Pessoas' : S.aba === 'deps' ? 'Departamentos' : 'Painel');
     $('ferramentas').hidden = S.aba !== 'pessoas';
-    $('filtros').hidden = S.aba !== 'painel';
+    $('painel-modo').hidden = S.aba !== 'painel';
+    $('filtros').hidden = S.aba !== 'painel' || S.modo === 'equipe';
+    S.variasFontes = new Set(S.pessoas.map(p => p.etiqueta)).size > 1;
     tx($('n-pessoas'), String(S.pessoas.length));
     tx($('n-deps'), String(encaminhados().length));
     if (S.aba === 'pessoas') renderPessoas();
@@ -568,6 +592,7 @@
       h('span', { class: 'l-txt' }, [
         h('span', { class: 'l-nome', text: p.nome }),
         h('span', { class: 'l-sub' + (subClasse ? ' ' + subClasse : ''), text: sub }),
+        S.variasFontes ? h('span', { class: 'l-tag', text: p.etiqueta }) : null,
       ]),
       h('span', { class: 'l-dir' }, [
         p.quando ? h('span', { class: 'l-dias' + (atrasado(p) ? ' atraso' : ''), text: textoDias(p) }) : null,
@@ -708,8 +733,10 @@
 
     corpo.append(h('header', { class: 'pessoa-cab' }, [
       h('h2', { id: 'ficha-nome', tabindex: '-1', text: p.nome }),
-      h('p', { class: 'pessoa-meta' }, [tagDecisao(p.decisao), h('span', { class: 'tag tag-origem', text: p.origem })]),
+      h('p', { class: 'pessoa-meta' }, [tagDecisao(p.decisao), h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta })]),
       p.quando ? h('p', { class: 'pessoa-data', text: 'Decidiu em ' + dataBr(p.quando) + ' · ' + textoDias(p) }) : null,
+      p.adicionado ? h('p', { class: p.quando ? 'pessoa-nasc' : 'pessoa-data', text: 'No sistema desde ' + dataBr(p.adicionado) }) : null,
+      p.naPlanilha ? null : h('p', { class: 'pessoa-fora', text: 'Esta linha saiu da planilha. A cópia continua guardada no sistema.' }),
       p.nasc ? h('p', { class: 'pessoa-nasc', text: 'Nasceu em ' + p.nasc + (idade(p.nasc) != null ? ' · ' + idade(p.nasc) + (idade(p.nasc) === 1 ? ' ano' : ' anos') : '') }) : null,
       p.whats ? h('p', { class: 'pessoa-fone', text: p.whats }) : null,
     ]));
@@ -775,11 +802,11 @@
         icone('chevron-right', 'chev'), sel,
       ]));
     } else if (!fim && !S.equipe.length) {
-      g.append(h('p', { class: 'celula cel-txt ninguem', text: 'Para marcar quem atende, coloque os nomes da equipe na aba Equipe da planilha.' }));
+      g.append(h('p', { class: 'celula cel-txt ninguem', text: S.admin ? 'Para marcar quem atende, cadastre a equipe no Painel, em Equipe e acessos.' : 'Ainda não há equipe cadastrada. Peça a um admin do DIM.' }));
     }
     corpo.append(h('h3', { class: 'g-rot', text: 'Atendimento' }), g);
 
-    // observações: endereço, recados, o que a equipe quiser anotar (coluna Observações da planilha)
+    // observações: endereço, recados, o que a equipe quiser anotar
     const obs = h('textarea', {
       rows: '3', maxlength: String(OBS_MAX), placeholder: 'Endereço, melhor horário para falar, recados…',
       'data-texto': 'obs', 'data-longo': '1', 'data-foco': 'obs', 'aria-labelledby': 'rot-obs', 'aria-describedby': 'obs-dica',
@@ -790,12 +817,12 @@
       h('div', { class: 'texto obs', 'aria-busy': S.salvando[p.id + '|obs'] ? 'true' : null }, [
         obs,
         h('div', { class: 'obs-pe' }, [
-          h('p', { class: 'obs-dica', id: 'obs-dica', text: 'Vai para a coluna Observações da planilha. Enter pula linha.' }),
+          h('p', { class: 'obs-dica', id: 'obs-dica', text: 'Só a equipe do DIM vê. Enter pula linha.' }),
           h('button', { type: 'button', class: 'btn-salvar', 'data-acao': 'salvar-texto', 'data-alvo': 'obs', 'data-foco': 'salvar-obs', disabled: true, text: 'Salvar' }),
         ]),
       ]));
 
-    // jornada: as perguntas da planilha, com a resposta à direita; toque para mudar
+    // jornada: as perguntas do acompanhamento, com a resposta à direita; toque para mudar
     const ol = h('ol', { class: 'g passos' });
     PASSOS.forEach(q => {
       if (q.se && !q.se(p)) return;
@@ -978,7 +1005,7 @@
           aviso(msgDe(r, 'Alguém mudou isto agora. Veja como ficou.'), null, null, 5000);
         } else if (r.erro === 'sumiu') {
           S.pessoas = S.pessoas.filter(x => x.id !== id);
-          aviso(msgDe(r, 'Esta pessoa não está mais na planilha.'));
+          aviso(msgDe(r, 'Esta pessoa não está no sistema.'));
         } else {
           const q = achar(id);
           if (q && q[campo] === para) q[campo] = de;
@@ -1028,6 +1055,7 @@
     $('btn-eu').setAttribute('aria-expanded', 'false');
   }
   function sair() {
+    esquecerSessao();
     S.token = '';
     S.eu = '';
     S.usuario = '';
@@ -1261,6 +1289,12 @@
   }
 
   function renderPainel() {
+    const eq = S.modo === 'equipe';
+    $('painel-modo').querySelectorAll('[data-modo]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.modo === S.modo)));
+    $('metricas').hidden = eq;
+    $('painel-resumo').hidden = eq;
+    $('equipe-painel').hidden = !eq;
+    if (eq) { renderEquipe(); return; }
     prepararFiltros();
     const per = periodo();
     const F = filtradas(per);
@@ -1272,7 +1306,7 @@
     resumo.classList.toggle('alerta', S.offline);
     tx(resumo, S.offline ? 'Sem conexão. Os números são da última vez que a lista carregou.'
       : (filtrando ? 'Com os filtros: ' + plural(total, 'decisão', 'decisões') + ' de ' + fmt(S.pessoas.length)
-        : plural(total, 'decisão', 'decisões') + ' na planilha') +
+        : plural(total, 'decisão', 'decisões') + ' no sistema') +
       ' · atualizado ' + (min < 1 ? 'agora' : min === 1 ? 'há 1 minuto' : 'há ' + min + ' minutos'));
 
     const noDep = F.filter(p => etapa(p) === 'dep').length;
@@ -1465,6 +1499,439 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(posicionarLente);
   }
 
+
+  /* ---------------- equipe e acessos (só admin) ---------------- */
+
+  const numero = v => (typeof v === 'number' && isFinite(v) && v > 0 ? Math.round(v) : 0);
+  function haQuanto(ms) {
+    const min = Math.floor((Date.now() - ms) / 6e4);
+    if (min < 1) return 'agora';
+    if (min < 60) return 'há ' + plural(min, 'minuto', 'minutos');
+    const hs = Math.floor(min / 60);
+    if (hs < 24) return 'há ' + plural(hs, 'hora', 'horas');
+    return 'em ' + dataBr(ms);
+  }
+
+  function lerEquipe(r) {
+    return {
+      membros: (Array.isArray(r.membros) ? r.membros : [])
+        .filter(m => m && typeof m.usuario === 'string' && /^[a-z0-9.]{3,40}$/.test(m.usuario) && typeof m.nome === 'string')
+        .map(m => ({ usuario: m.usuario, nome: limpar(m.nome, 60), admin: m.admin === true,
+          acesso: ['sem', 'provisoria', 'ativo'].indexOf(m.acesso) >= 0 ? m.acesso : 'sem' })),
+      planilhas: (Array.isArray(r.planilhas) ? r.planilhas : []).filter(x => x && typeof x.nome === 'string').map(x => ({
+        nome: limpar(x.nome, 60), etiqueta: typeof x.etiqueta === 'string' ? limpar(x.etiqueta, 30) : '',
+        ultima: typeof x.ultima === 'number' && isFinite(x.ultima) ? x.ultima : null,
+        pessoas: numero(x.pessoas), fora: numero(x.fora), repetidas: numero(x.repetidas),
+      })),
+      temSenhaDev: r.temSenhaDev === true,
+    };
+  }
+
+  async function carregarEquipe() {
+    if (S.eqCarregando || !S.token) return;
+    S.eqCarregando = true;
+    if (!S.eq) renderEquipe();
+    try {
+      const r = await api({ acao: 'equipe', token: S.token });
+      if (r.ok) { S.eq = lerEquipe(r); S.eqErro = ''; } else S.eqErro = msgDe(r, 'Não deu para carregar a equipe.');
+    } catch (e) {
+      if (e.sessao) { S.eqCarregando = false; return; }
+      S.eqErro = 'Sem conexão. Confira a internet e tente de novo.';
+    }
+    S.eqCarregando = false;
+    if (S.aba === 'painel' && S.modo === 'equipe' && document.body.dataset.tela === 'app') renderEquipe();
+  }
+
+  // pedido de admin: a resposta já traz a equipe atualizada (e a senha provisória, quando há)
+  async function acaoEquipe(corpo) {
+    const r = await api(Object.assign({ token: S.token }, corpo));
+    if (r.ok && Array.isArray(r.membros)) S.eq = lerEquipe(r);
+    const a = r.ok && r.acesso;
+    if (a && typeof a.usuario === 'string' && typeof a.senha === 'string' && /^[a-z0-9-]{8,40}$/.test(a.senha)) {
+      S.acessoNovo = { nome: limpar(a.nome, 60), usuario: a.usuario, senha: a.senha };
+    }
+    return r;
+  }
+
+  // o que estava em foco volta para o mesmo lugar depois de desenhar de novo
+  function focarDepois(id) {
+    setTimeout(() => { const el = $(id); if (el) el.focus({ preventScroll: false }); }, 0);
+  }
+
+  function renderEquipe() {
+    const box = $('equipe-painel');
+    const ativo = document.activeElement && box.contains(document.activeElement) ? document.activeElement.id : '';
+    if (!S.eq) {
+      box.replaceChildren(S.eqErro
+        ? h('div', { class: 'vazio' }, [icone('triangle-alert'), h('h2', { text: 'Não deu para carregar' }), h('p', { text: S.eqErro }),
+          h('button', { type: 'button', class: 'btn-sec', id: 'eq-tentar', 'data-eq': 'recarregar', text: 'Tentar de novo' })])
+        : h('p', { class: 'status', text: 'Carregando a equipe…' }));
+      if (S.eqErro && ativo) focarDepois(ativo);
+      return;
+    }
+    // no computador, duas colunas: a equipe de um lado; planilhas e segurança do outro
+    box.replaceChildren(
+      h('div', { class: 'eq-col' }, [S.acessoNovo ? cardAcesso(S.acessoNovo) : null, cardEquipe()]),
+      h('div', { class: 'eq-col' }, [cardPlanilhas(), cardSeguranca()]));
+    if (ativo && $(ativo)) $(ativo).focus({ preventScroll: true });
+  }
+
+  function cardAcesso(a) {
+    const usuario = h('dd');
+    usuario.textContent = a.usuario; // sem troca de hífen nem espaço: é para copiar igual
+    const senha = h('dd', { class: 'eq-senha' });
+    senha.textContent = a.senha;
+    return h('section', { class: 'card eq-novo-acesso', 'aria-labelledby': 'eq-acesso-tit' }, [
+      h('div', { class: 'card-cab' }, [
+        h('h2', { class: 'card-tit', id: 'eq-acesso-tit', text: 'Acesso de ' + a.nome }),
+        h('p', { class: 'card-sub', text: 'Mande em mensagem particular. Esta senha só aparece agora.' }),
+      ]),
+      h('dl', { class: 'eq-cred' }, [h('dt', { text: 'Usuário' }), usuario, h('dt', { text: 'Senha provisória' }), senha]),
+      h('div', { class: 'eq-botoes' }, [
+        h('button', { type: 'button', class: 'btn-sec', id: 'eq-pronto', 'data-eq': 'fechar-acesso', text: 'Pronto' }),
+        h('button', { type: 'button', class: 'pill', id: 'eq-copiar', 'data-eq': 'copiar' }, [icone('copy'), h('span', { text: 'Copiar usuário e senha' })]),
+      ]),
+      h('p', { class: 'card-nota', text: 'No primeiro acesso, a pessoa cria a própria senha e esta deixa de valer.' }),
+    ]);
+  }
+
+  const TXT_ACESSO = { sem: 'Sem acesso', provisoria: 'Senha provisória, ainda não entrou', ativo: 'Com acesso' };
+  function cardEquipe() {
+    const E = S.eq;
+    const filhos = [h('div', { class: 'card-cab eq-cab' }, [
+      h('div', null, [
+        h('h2', { class: 'card-tit', id: 'eq-tit', text: 'Equipe' }),
+        h('p', { class: 'card-sub', text: plural(E.membros.length, 'pessoa', 'pessoas') + ' com acesso ou à espera dele' }),
+      ]),
+      S.eqNovo ? null : h('button', { type: 'button', class: 'pill', id: 'eq-add', 'data-eq': 'novo' }, [icone('user-plus'), h('span', { text: 'Adicionar' })]),
+    ])];
+    if (S.eqNovo) filhos.push(formNovo());
+    const lista = h('ul', { class: 'g eq-lista', 'aria-labelledby': 'eq-tit' });
+    E.membros.forEach(m => {
+      const eu = m.usuario === S.usuario;
+      const aberto = S.eqAberto === m.usuario;
+      const li = h('li', { class: 'eq-item' });
+      li.append(h('button', {
+        type: 'button', class: 'eq-btn', id: 'eq-m-' + m.usuario, 'data-membro': m.usuario,
+        'aria-expanded': String(aberto), 'aria-controls': 'eq-ac-' + m.usuario,
+      }, [
+        h('span', { class: 'av' + (eu ? ' av-eu' : ''), 'aria-hidden': 'true', text: iniciais(m.nome) }),
+        h('span', { class: 'l-txt' }, [
+          h('span', { class: 'l-nome', text: m.nome }),
+          h('span', { class: 'l-sub' }, [m.usuario + ' · ', h('span', { class: 'eq-st eq-st-' + m.acesso, text: TXT_ACESSO[m.acesso] })]),
+        ]),
+        h('span', { class: 'eq-tags' }, [
+          eu ? h('span', { class: 'tag tag-origem', text: 'Você' }) : null,
+          m.admin ? h('span', { class: 'tag tag-admin', text: 'Admin' }) : null,
+        ]),
+        icone('chevron-right', 'chev'),
+      ]));
+      if (aberto) li.append(acoesDe(m, eu));
+      lista.append(li);
+    });
+    filhos.push(lista);
+    return h('section', { class: 'card', 'aria-labelledby': 'eq-tit' }, filhos);
+  }
+
+  function formNovo() {
+    const nome = h('input', {
+      id: 'eq-nome', class: 'campo', type: 'text', maxlength: '60', autocomplete: 'off', autocapitalize: 'words', spellcheck: 'false',
+      enterkeyhint: 'done', placeholder: 'Ex.: Maria Souza', 'aria-describedby': 'eq-nome-dica eq-form-erro',
+    });
+    nome.value = S.eqNome;
+    const adm = h('input', { type: 'checkbox', id: 'eq-admin' });
+    adm.checked = S.eqAdminNovo;
+    return h('form', { class: 'eq-form', id: 'eq-form', novalidate: true, 'aria-label': 'Adicionar pessoa à equipe' }, [
+      h('label', { class: 'rot', for: 'eq-nome', text: 'Nome e sobrenome' }),
+      nome,
+      h('p', { class: 'nota-campo', id: 'eq-nome-dica', text: 'O usuário sai do nome, no formato nome.sobrenome.' }),
+      h('label', { class: 'eq-check', for: 'eq-admin' }, [adm, h('span', { text: 'Admin: dá acessos e vê o painel' })]),
+      h('p', { class: 'erro', id: 'eq-form-erro', role: 'alert' }),
+      h('div', { class: 'eq-botoes' }, [
+        h('button', { type: 'button', class: 'btn-sec', id: 'eq-cancelar', 'data-eq': 'cancelar-novo', text: 'Cancelar' }),
+        h('button', { type: 'submit', class: 'pill', id: 'eq-enviar', disabled: S.eqEnviando || null, text: S.eqEnviando ? 'Adicionando…' : 'Adicionar e criar senha' }),
+      ]),
+    ]);
+  }
+
+  function acoesDe(m, eu) {
+    const box = h('div', { class: 'eq-acoes', id: 'eq-ac-' + m.usuario });
+    if (eu) {
+      box.append(h('p', { class: 'eq-nota', text: 'Esta é a sua conta. Para trocar a sua senha, use o menu da sua conta, no alto.' }));
+      return box;
+    }
+    const b = (ic, txt, acao, perigo) => h('button', {
+      type: 'button', class: 'eq-ac' + (perigo ? ' perigo' : ''), id: 'eq-a-' + acao + '-' + m.usuario, 'data-acao-eq': acao, 'data-usuario': m.usuario,
+    }, [icone(ic), h('span', { text: txt })]);
+    box.append(...[
+      b('key-round', m.acesso === 'sem' ? 'Criar senha provisória' : 'Dar uma senha provisória nova', 'senha'),
+      b('user-check', m.admin ? 'Deixar de ser admin' : 'Tornar admin', 'admin'),
+      m.acesso === 'sem' ? null : b('log-out', 'Tirar o acesso', 'tirar', true),
+      b('x', 'Tirar da equipe', 'remover', true),
+    ].filter(Boolean));
+    if (m.admin) box.append(h('p', { class: 'eq-nota', text: 'Mexer em um admin pede a senha de desenvolvedor.' }));
+    return box;
+  }
+
+  function cardPlanilhas() {
+    const P = S.eq.planilhas;
+    const linha = x => {
+      const partes = [plural(x.pessoas, 'pessoa', 'pessoas')];
+      partes.push(x.ultima ? 'lista recebida ' + haQuanto(x.ultima) : 'ainda não mandou a lista');
+      if (x.fora) partes.push(plural(x.fora, 'saiu da planilha', 'saíram da planilha') + ' (a cópia fica)');
+      if (x.repetidas) partes.push(plural(x.repetidas, 'linha repetida ignorada', 'linhas repetidas ignoradas'));
+      return partes.join(' · ');
+    };
+    const parada = x => !x.ultima || Date.now() - x.ultima > DIA;
+    return h('section', { class: 'card', 'aria-labelledby': 'pl-tit' }, [
+      h('div', { class: 'card-cab' }, [
+        h('h2', { class: 'card-tit', id: 'pl-tit', text: 'Planilhas de decisões' }),
+        h('p', { class: 'card-sub', text: 'De onde chegam as pessoas. O sistema guarda uma cópia: se a linha ou a planilha for apagada, a pessoa continua aqui.' }),
+      ]),
+      P.length
+        ? h('ul', { class: 'g eq-pl' }, P.map(x => h('li', { class: 'celula' }, [
+          icone('sheet', 'eq-ic'),
+          h('span', { class: 'cel-txt' }, [
+            h('span', { class: 'eq-pl-nome', text: x.nome }),
+            h('small', { class: parada(x) ? 'alerta' : null, text: linha(x) + (parada(x) && x.ultima ? '. Faz mais de um dia que a planilha não manda a lista.' : '') }),
+            x.etiqueta ? h('span', { class: 'tag tag-origem eq-pl-tag', text: x.etiqueta }) : null,
+          ]),
+        ])))
+        : h('p', { class: 'card-vazio', text: 'Nenhuma planilha ligada ainda. Quem cuida do sistema faz essa ligação.' }),
+    ]);
+  }
+
+  function cardSeguranca() {
+    return h('section', { class: 'card', 'aria-labelledby': 'seg-tit' }, [
+      h('div', { class: 'card-cab' }, [
+        h('h2', { class: 'card-tit', id: 'seg-tit', text: 'Segurança' }),
+        h('p', { class: 'card-sub', text: 'Para quando um aparelho for perdido ou uma senha vazar.' }),
+      ]),
+      h('div', { class: 'g eq-seg' }, [
+        h('button', { type: 'button', class: 'celula acao-linha', id: 'eq-desconectar', 'data-eq': 'desconectar' }, [
+          icone('log-out'), h('span', { class: 'cel-txt' }, ['Desconectar todos os aparelhos', h('small', { text: 'Todo mundo entra de novo, inclusive você.' })]),
+        ]),
+        h('button', { type: 'button', class: 'celula acao-linha', id: 'eq-senha-dev', 'data-eq': 'senha-dev' }, [
+          icone('shield-check'), h('span', { class: 'cel-txt' }, ['Trocar a senha de desenvolvedor',
+            h('small', { text: S.eq.temSenhaDev ? 'É pedida para mexer em quem é admin.' : 'Ainda não foi criada.' })]),
+        ]),
+      ]),
+    ]);
+  }
+
+  async function adicionarMembro() {
+    if (S.eqEnviando) return;
+    const nome = limpar($('eq-nome').value, 60);
+    const erro = $('eq-form-erro');
+    if (nome.split(' ').filter(Boolean).length < 2 || !/\p{L}/u.test(nome)) {
+      tx(erro, 'Escreva o nome e o sobrenome.');
+      $('eq-nome').focus();
+      return;
+    }
+    S.eqNome = nome;
+    S.eqAdminNovo = $('eq-admin').checked;
+    S.eqEnviando = true;
+    renderEquipe();
+    let r = null;
+    try { r = await acaoEquipe({ acao: 'equipeNova', nome, admin: S.eqAdminNovo }); } catch (e) { if (e.sessao) { S.eqEnviando = false; return; } }
+    S.eqEnviando = false;
+    if (r && r.ok) {
+      S.eqNovo = false;
+      S.eqNome = '';
+      S.eqAdminNovo = false;
+      renderEquipe();
+      focarDepois('eq-copiar');
+      recarregar(false);
+      return;
+    }
+    renderEquipe();
+    tx($('eq-form-erro'), r ? msgDe(r, 'Não deu para adicionar.') : 'Sem conexão. Confira a internet e tente de novo.');
+    focarDepois('eq-nome');
+  }
+
+  async function acaoMembro(acao, usuario) {
+    const m = S.eq && S.eq.membros.find(x => x.usuario === usuario);
+    if (!m) return;
+    const nome = primeiroNome(m.nome);
+    // mexer em quem é admin pede a senha de desenvolvedor (tornar alguém admin, não)
+    const dev = m.admin;
+    const comDev = dev ? ' Como ' + nome + ' é admin, digite a senha de desenvolvedor.' : '';
+    const volta = 'eq-m-' + usuario;
+    let o = null;
+    if (acao === 'senha' && m.acesso === 'sem' && !dev) {
+      try {
+        const r = await acaoEquipe({ acao: 'equipeSenha', usuario });
+        if (r.ok) { renderEquipe(); focarDepois('eq-copiar'); } else aviso(msgDe(r, 'Não deu certo. Tente de novo.'));
+      } catch (e) { if (!e.sessao) aviso('Sem conexão. Confira a internet e tente de novo.'); }
+      return;
+    }
+    if (acao === 'senha') {
+      o = { tit: m.acesso === 'sem' ? 'Criar a senha de ' + nome + '?' : 'Dar uma senha provisória nova a ' + nome + '?',
+        txt: (m.acesso === 'sem' ? 'A senha aparece uma vez, para você mandar.' : 'A senha de agora deixa de valer e a conta sai de todos os aparelhos.') + comDev,
+        sim: 'Criar a senha', corpo: { acao: 'equipeSenha' }, foco: 'eq-copiar' };
+    } else if (acao === 'admin' && !m.admin) {
+      o = { tit: 'Tornar ' + nome + ' admin?', txt: 'Admins dão acessos, mexem na equipe e veem o painel.', sim: 'Tornar admin',
+        corpo: { acao: 'equipeAdmin', admin: true }, ok: nome + ' agora é admin' };
+    } else if (acao === 'admin') {
+      o = { tit: 'Tirar o admin de ' + nome + '?', txt: nome + ' continua na equipe e acompanha as pessoas, sem o painel.' + comDev,
+        sim: 'Tirar o admin', corpo: { acao: 'equipeAdmin', admin: false }, ok: nome + ' não é mais admin' };
+    } else if (acao === 'tirar') {
+      o = { tit: 'Tirar o acesso de ' + nome + '?', txt: 'A conta sai de todos os aparelhos e a senha deixa de valer. Dá para criar outra depois.' + comDev,
+        sim: 'Tirar o acesso', perigo: true, corpo: { acao: 'equipeTirar' }, ok: nome + ' está sem acesso' };
+    } else if (acao === 'remover') {
+      o = { tit: 'Tirar ' + nome + ' da equipe?', txt: 'Sai da lista de quem atende e perde o acesso. Os atendimentos e o histórico ficam guardados.' + comDev,
+        sim: 'Tirar da equipe', perigo: true, corpo: { acao: 'equipeRemover' }, ok: nome + ' saiu da equipe', fecha: true };
+    }
+    if (!o) return;
+    dialogo({
+      tit: o.tit, txt: o.txt, sim: o.sim, perigo: o.perigo, volta,
+      campos: dev && !(acao === 'admin' && !m.admin) ? [{ rot: 'Senha de desenvolvedor' }] : [],
+      validar: v => (v.length && !v[0] ? 'Digite a senha de desenvolvedor.' : ''),
+      acao: v => acaoEquipe(Object.assign({ usuario }, o.corpo, v.length ? { dev: v[0] } : {})),
+      feito: () => {
+        if (o.fecha) S.eqAberto = '';
+        renderEquipe();
+        if (o.ok) aviso(o.ok);
+        focarDepois(o.foco || (o.fecha ? 'eq-add' : volta));
+        if (o.fecha) recarregar(false);
+      },
+    });
+  }
+
+  function copiarAcesso() {
+    const a = S.acessoNovo;
+    if (!a) return;
+    const texto = 'Acesso ao sistema do DIM\nhttps://elloeterno.com.br/DIM/\nUsuário: ' + a.usuario + '\nSenha provisória: ' + a.senha +
+      '\nNo primeiro acesso, você cria a sua senha.';
+    const ok = () => aviso('Copiado. Agora é só colar na conversa com ' + primeiroNome(a.nome) + '.');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texto).then(ok, () => aviso('Não deu para copiar. Selecione o usuário e a senha na tela.'));
+    else aviso('Não deu para copiar. Selecione o usuário e a senha na tela.');
+  }
+
+  function ligarEquipe() {
+    $('painel-modo').addEventListener('click', e => {
+      const b = e.target.closest('[data-modo]');
+      if (!b || b.dataset.modo === S.modo) return;
+      S.modo = b.dataset.modo;
+      render();
+      if (S.modo === 'equipe') carregarEquipe();
+    });
+    const box = $('equipe-painel');
+    box.addEventListener('click', e => {
+      const t = e.target.closest('button');
+      if (!t || !box.contains(t)) return;
+      if (t.dataset.membro) {
+        S.eqAberto = S.eqAberto === t.dataset.membro ? '' : t.dataset.membro;
+        renderEquipe();
+        $('eq-m-' + t.dataset.membro).focus({ preventScroll: true });
+        return;
+      }
+      if (t.dataset.acaoEq) { acaoMembro(t.dataset.acaoEq, t.dataset.usuario); return; }
+      const q = t.dataset.eq;
+      if (q === 'novo') { S.eqNovo = true; renderEquipe(); focarDepois('eq-nome'); }
+      else if (q === 'cancelar-novo') { S.eqNovo = false; S.eqNome = ''; S.eqAdminNovo = false; renderEquipe(); focarDepois('eq-add'); }
+      else if (q === 'copiar') copiarAcesso();
+      else if (q === 'fechar-acesso') { S.acessoNovo = null; renderEquipe(); focarDepois('eq-tit'); }
+      else if (q === 'recarregar') carregarEquipe();
+      else if (q === 'desconectar') {
+        dialogo({
+          tit: 'Desconectar todos os aparelhos?', txt: 'Todo mundo, inclusive você, vai precisar entrar de novo com usuário e senha.',
+          sim: 'Desconectar todos', perigo: true, volta: 'eq-desconectar',
+          acao: () => api({ acao: 'desconectarTodos', token: S.token }),
+          feito: () => sessaoCaiu('Todos os aparelhos saíram, inclusive este. Entre de novo.'),
+        });
+      } else if (q === 'senha-dev') {
+        dialogo({
+          tit: 'Trocar a senha de desenvolvedor', txt: 'Ela é pedida para mexer em quem é admin. Pelo menos 6 caracteres.',
+          sim: 'Trocar', volta: 'eq-senha-dev',
+          campos: [{ rot: 'Senha de desenvolvedor de agora' }, { rot: 'Nova senha de desenvolvedor', auto: 'new-password' }, { rot: 'Repita a nova', auto: 'new-password' }],
+          validar: v => (!v[0] ? 'Digite a senha de agora.' : v[1].trim().length < 6 ? 'A nova precisa ter pelo menos 6 caracteres.'
+            : v[1] !== v[2] ? 'As duas novas não são iguais.' : v[1] === v[0] ? 'A nova precisa ser diferente da de agora.' : ''),
+          acao: v => api({ acao: 'equipeSenhaDev', token: S.token, dev: v[0], nova: v[1] }),
+          feito: () => aviso('Senha de desenvolvedor trocada'),
+        });
+      }
+    });
+    box.addEventListener('submit', e => { if (e.target.id === 'eq-form') { e.preventDefault(); adicionarMembro(); } });
+    box.addEventListener('input', e => {
+      if (e.target.id === 'eq-nome') { S.eqNome = e.target.value; tx($('eq-form-erro'), ''); }
+      if (e.target.id === 'eq-admin') S.eqAdminNovo = e.target.checked;
+    });
+    box.addEventListener('change', e => { if (e.target.id === 'eq-admin') S.eqAdminNovo = e.target.checked; });
+    box.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && S.eqNovo && e.target.closest && e.target.closest('#eq-form')) { S.eqNovo = false; renderEquipe(); focarDepois('eq-add'); }
+    });
+  }
+
+  /* ---------------- janela de confirmação (com senha, quando precisa) ---------------- */
+
+  let dlgAtual = null;
+  function dialogo(o) {
+    const d = $('dlg');
+    if (d.open) return;
+    tx($('dlg-tit'), o.tit);
+    tx($('dlg-txt'), o.txt || '');
+    $('dlg-txt').hidden = !o.txt;
+    const campos = o.campos || [];
+    $('dlg-campos').replaceChildren(...campos.map((c, i) => h('div', { class: 'dlg-campo' }, [
+      h('label', { class: 'rot', for: 'dlg-c' + i, text: c.rot }),
+      h('div', { class: 'campo-senha' }, [h('input', {
+        id: 'dlg-c' + i, type: 'password', autocomplete: c.auto || 'off', maxlength: '200', autocapitalize: 'off', autocorrect: 'off',
+        spellcheck: 'false', enterkeyhint: i === campos.length - 1 ? 'go' : 'next', 'aria-describedby': 'dlg-erro',
+      })]),
+    ])));
+    tx($('dlg-erro'), '');
+    const sim = $('dlg-sim');
+    tx($('dlg-sim-txt'), o.sim || 'Confirmar');
+    sim.classList.toggle('perigo', !!o.perigo);
+    sim.disabled = false;
+    dlgAtual = o;
+    d.showModal();
+    const prim = $('dlg-campos').querySelector('input');
+    (prim || $('dlg-nao')).focus();
+  }
+  function fecharDialogo() {
+    const d = $('dlg');
+    if (!d) return;
+    $('dlg-campos').replaceChildren(); // as senhas digitadas somem junto
+    tx($('dlg-erro'), '');
+    if (d.open) d.close();
+    const o = dlgAtual;
+    dlgAtual = null;
+    if (o && o.volta && document.body.dataset.tela === 'app') focarDepois(o.volta);
+  }
+  function ligarDialogo() {
+    const d = $('dlg');
+    $('dlg-nao').addEventListener('click', fecharDialogo);
+    d.addEventListener('cancel', e => { e.preventDefault(); if (!$('dlg-sim').disabled) fecharDialogo(); });
+    d.addEventListener('click', e => { if (e.target === d && !$('dlg-sim').disabled) fecharDialogo(); });
+    $('dlg-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const o = dlgAtual;
+      const sim = $('dlg-sim');
+      if (!o || sim.disabled) return;
+      const v = Array.from($('dlg-campos').querySelectorAll('input')).map(i => i.value.normalize('NFC').trim());
+      const msg = o.validar ? o.validar(v) : '';
+      if (msg) { tx($('dlg-erro'), msg); return; }
+      sim.disabled = true;
+      tx($('dlg-erro'), '');
+      tx($('dlg-sim-txt'), 'Aguarde…');
+      const entradas = Array.from($('dlg-campos').querySelectorAll('input'));
+      entradas.forEach(i => { i.readOnly = true; });
+      let r;
+      try { r = await o.acao(v); } catch (err) { r = err.sessao ? null : { ok: false, msg: 'Sem conexão. Confira a internet e tente de novo.' }; }
+      if (dlgAtual !== o) return;
+      if (!r) { fecharDialogo(); return; }
+      if (r.ok) { const feito = o.feito; o.volta = ''; fecharDialogo(); if (feito) feito(r); return; }
+      sim.disabled = false;
+      entradas.forEach(i => { i.readOnly = false; });
+      tx($('dlg-sim-txt'), o.sim || 'Confirmar');
+      tx($('dlg-erro'), msgDe(r, 'Não deu certo. Tente de novo.'));
+      const c = $('dlg-campos').querySelector('input');
+      if (c && (r.erro === 'dev' || r.erro === 'bloqueado')) { c.value = ''; c.focus(); }
+    });
+  }
+
   /* ---------------- eventos ---------------- */
 
   function ligar() {
@@ -1522,7 +1989,7 @@
       const erro = $('erro-senha');
       let msg = '';
       if (!S.senhaPrimeira && !atual.trim()) msg = 'Digite a senha de agora.';
-      else if (nova.trim().length < 10) msg = 'A senha nova precisa ter pelo menos 10 caracteres.';
+      else if (nova.trim().length < 6) msg = 'A senha nova precisa ter pelo menos 6 caracteres.';
       else if (nova !== $('senha-repetir').value) msg = 'As duas senhas novas não estão iguais.';
       if (msg) { tx(erro, msg); return; }
       tx(erro, '');
@@ -1705,6 +2172,8 @@
     window.addEventListener('resize', pedirSoltar);
     pedirSoltar();
     ligar();
+    ligarEquipe();
+    ligarDialogo();
     S.token = lerSessao();
     if (S.token) primeiraCarga(); else mostrarEntrar();
   }
