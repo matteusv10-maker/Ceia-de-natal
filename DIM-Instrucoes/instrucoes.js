@@ -1,11 +1,14 @@
 /* DIM · Como usar o sistema
-   Cada cena é o sistema de verdade, em miniatura, dentro de um celular. A cena só roda quando está na tela,
-   repete com calma e acende, ao lado, o passo que está sendo mostrado. Sem bibliotecas e sem dados de ninguém. */
+   Cada cena é o sistema de verdade, em miniatura, dentro de um celular (e uma, num MacBook). A cena só roda quando
+   está na tela, repete com calma e acende, ao lado, o passo que está sendo mostrado. Tocar num passo mostra só ele,
+   com calma, e a cena para ali. No computador, duas cenas trocam de passo conforme a página rola.
+   Sem bibliotecas e sem dados de ninguém. */
 (() => {
   'use strict';
   const doc = document.documentElement;
   doc.classList.add('js');
   const calmo = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const largo = window.matchMedia('(min-width:900px)');
 
   /* ---------------- nenhuma palavra sozinha na última linha (igual ao sistema) ---------------- */
   const LETRA = 'A-Za-zÀ-ÖØ-öø-ÿ';
@@ -87,6 +90,7 @@
 
   /* ---------------- motor das cenas ---------------- */
   const PAROU = {};
+  const PAUSA = {}; // chegou ao fim do passo escolhido: a cena para ali
   class Cena {
     constructor(sec, roteiro) {
       this.sec = sec;
@@ -97,14 +101,31 @@
       this.vivo = false;
       this.volta = 0;
       this.timers = new Set();
+      this.alvo = 0;        // passo escolhido (0 = a cena roda inteira, em volta)
+      this.rapido = false;  // passa direto pelo que vem antes do passo escolhido
+      this.pausada = false;
     }
     $(id) { return this.tela.querySelector('#' + id); }
     espera(ms) {
       const volta = this.volta;
+      // passando direto: tudo acontece no mesmo instante, sem pintar a tela no meio do caminho
+      if (this.rapido) return this.vivo && this.volta === volta ? Promise.resolve() : Promise.reject(PAROU);
       // não é cancelado: quando a cena para, o tempo vence e o roteiro sai pelo PAROU
       return new Promise((ok, falha) => setTimeout(() => (this.vivo && this.volta === volta ? ok() : falha(PAROU)), ms));
     }
     passo(n) {
+      if (this.alvo) {
+        if (n > this.alvo) throw PAUSA;
+        if (n === this.alvo && this.rapido && !calmo.matches) {
+          // chegou no passo escolhido: daqui em diante a cena anda no tempo normal
+          void this.tela.offsetWidth;
+          this.rapido = false;
+          this.tela.classList.remove('rapido', 'trocando');
+        }
+      }
+      this.acender(n);
+    }
+    acender(n) {
       this.passos.forEach(li => {
         const k = +li.dataset.p;
         li.classList.toggle('feito', k < n);
@@ -113,10 +134,19 @@
     }
     centro(el) {
       const t = this.tela.getBoundingClientRect(), r = el.getBoundingClientRect();
-      const s = t.width / 390 || 1;
+      const s = t.width / this.tela.offsetWidth || 1;
       return { x: (r.left - t.left + r.width / 2) / s, y: (r.top - t.top + r.height / 2) / s };
     }
+    async mover(el) {
+      if (this.rapido) return;
+      const d = this.tela.querySelector('.dedo');
+      const c = this.centro(el);
+      d.style.transform = 'translate(' + c.x.toFixed(1) + 'px,' + (c.y + 6).toFixed(1) + 'px)';
+      d.classList.add('on');
+      await this.espera(800);
+    }
     async toque(el) {
+      if (this.rapido) return;
       const d = this.tela.querySelector('.dedo');
       const c = this.centro(el);
       d.style.transform = 'translate(' + c.x.toFixed(1) + 'px,' + (c.y + 6).toFixed(1) + 'px)';
@@ -130,6 +160,7 @@
     }
     some() { const d = this.tela.querySelector('.dedo'); if (d) d.classList.remove('on'); }
     async digita(el, texto, ms) {
+      if (this.rapido) { el.textContent = texto; return; }
       el.classList.add('foco', 'digitando');
       el.textContent = '';
       for (const ch of texto) {
@@ -140,6 +171,7 @@
       el.classList.remove('digitando', 'foco');
     }
     aviso(txt, ms) {
+      if (this.rapido) return;
       const a = this.tela.querySelector('.m-aviso');
       const s = a.querySelector('span');
       s.textContent = sv(txt);
@@ -154,12 +186,33 @@
       this.tela.innerHTML = this.original;
       this.passo(0);
     }
-    async rodar() {
-      if (this.vivo) return;
+    // sem alvo: a cena roda inteira, em volta. Com alvo: passa direto até o passo escolhido,
+    // mostra só ele no tempo normal e para no fim dele.
+    async rodar(alvo) {
+      alvo = alvo || 0;
+      if (!alvo && this.vivo) return;
+      const seguindo = alvo && this.pausada && alvo === this.alvo + 1; // o próximo passo: continua sem piscar
       this.vivo = true;
       const volta = ++this.volta;
+      this.alvo = alvo;
+      this.pausada = false;
+      this.rapido = false;
       this.sec.classList.add('anima');
+      this.sec.classList.remove('pausa');
       try {
+        if (alvo) {
+          if (!seguindo && this.sujo && !calmo.matches) {
+            this.tela.classList.add('trocando');
+            await this.espera(380);
+          }
+          this.limpar();
+          this.rapido = true;
+          this.tela.classList.add('rapido');
+          if (!seguindo && !calmo.matches) this.tela.classList.add('trocando');
+          this.sujo = true;
+          await this.roteiro(this);
+          throw PAUSA;
+        }
         while (this.vivo && this.volta === volta) {
           if (this.sujo) {
             this.tela.classList.add('trocando');
@@ -173,36 +226,60 @@
           this.some();
           await this.espera(2600);
         }
-      } catch (e) { if (e !== PAROU) throw e; }
+      } catch (e) {
+        if (e === PAUSA && this.volta === volta) { this.pausar(); return; }
+        if (e !== PAROU && e !== PAUSA) throw e;
+      }
+    }
+    pausar() {
+      this.rapido = false;
+      this.tela.classList.remove('rapido', 'trocando');
+      this.some();
+      this.pausada = true;
+      this.acender(this.alvo);
+      this.sec.classList.add('pausa');
     }
     parar() {
       if (!this.vivo) return;
       this.vivo = false;
       this.volta++;
-      this.tela.classList.remove('trocando');
+      this.alvo = 0;
+      this.rapido = false;
+      this.pausada = false;
+      this.tela.classList.remove('trocando', 'rapido');
       this.limpar();
       this.sujo = false;
-      this.sec.classList.remove('anima'); // parada, a lista de passos fica toda acesa para ler
+      this.sec.classList.remove('anima', 'pausa'); // parada, a lista de passos fica toda acesa para ler
     }
   }
 
   /* ---------------- roteiros ---------------- */
   function filtrar(c, f) {
     ['todos', 'meus', 'livres'].forEach(k => c.$('l-' + k).classList.toggle('on', k === f));
-    c.tela.querySelectorAll('.m-lista').forEach(lista => {
+    c.tela.querySelectorAll('.m-col').forEach(col => {
       let n = 0;
-      lista.querySelectorAll('.m-linha').forEach(l => {
+      col.querySelectorAll('.m-kc').forEach(l => {
         const a = l.dataset.a;
         const mostra = f === 'todos' || (f === 'meus' && a === 'vb') || (f === 'livres' && a === '');
         l.classList.toggle('m-some', !mostra);
         if (mostra) n++;
       });
-      const cont = lista.previousElementSibling.querySelector('.m-n2');
-      if (!cont.dataset.total) cont.dataset.total = cont.textContent;
-      cont.textContent = f === 'todos' ? cont.dataset.total : String(n);
+      col.querySelector('.m-n2').textContent = String(n);
     });
   }
+  // as setas do quadro: o trilho anda uma coluna e a barra mostra onde a pessoa está
+  function coluna(c, i) {
+    const cols = Array.from(c.tela.querySelectorAll('.m-col'));
+    const passo = cols[1].offsetLeft - cols[0].offsetLeft;
+    c.$('k-trilho').style.transform = 'translateX(' + (-i * passo) + 'px)';
+    const nome = c.$('k-nome');
+    nome.textContent = sv(cols[i].querySelector('.m-col-nome').textContent);
+    nome.style.setProperty('--kc', getComputedStyle(cols[i]).getPropertyValue('--kc').trim());
+    c.$('k-pos').textContent = (i + 1) + ' de 6';
+    c.$('k-ant').classList.toggle('off', i === 0);
+  }
   function contar(c, el, para, ms) {
+    if (c.rapido) { el.textContent = String(para); return; }
     const de = +el.textContent || 0;
     const ini = performance.now();
     const volta = c.volta;
@@ -223,7 +300,7 @@
       nova.classList.remove('m-some');
       nova.classList.add('recem');
       c.$('h-todos').textContent = '42';
-      c.$('h-novos').textContent = '4';
+      c.$('h-novos').textContent = '3';
       await c.espera(2400);
       nova.classList.remove('recem');
       await c.espera(1600);
@@ -256,15 +333,33 @@
       c.passo(1);
       await c.toque(c.$('l-meus'));
       filtrar(c, 'meus');
-      await c.espera(2000);
-      c.passo(2);
+      await c.espera(1900);
       await c.toque(c.$('l-livres'));
       filtrar(c, 'livres');
-      await c.espera(2000);
+      await c.espera(1900);
+      await c.toque(c.$('l-todos'));
+      filtrar(c, 'todos');
+      await c.espera(800);
+      c.passo(2);
+      await c.toque(c.$('k-prox'));
+      coluna(c, 1);
+      await c.espera(1500);
+      await c.toque(c.$('k-prox'));
+      coluna(c, 2);
+      await c.espera(1500);
+      await c.toque(c.$('k-ant'));
+      coluna(c, 1);
+      await c.espera(600);
+      await c.toque(c.$('k-ant'));
+      coluna(c, 0);
+      await c.espera(900);
       c.passo(3);
       await c.toque(c.$('l-mariana'));
       c.$('l-mariana').classList.add('recem');
-      await c.espera(1400);
+      c.some();
+      await c.espera(250);
+      c.tela.querySelector('.m-pop').classList.add('on');
+      await c.espera(2800);
       c.passo(4);
     },
     async ficha(c) {
@@ -387,13 +482,31 @@
     },
   };
 
+  ROTEIROS.mac = async c => {
+    c.passo(1);
+    for (const id of ['w-c1', 'w-c2', 'w-c3', 'w-c4']) {
+      await c.mover(c.$(id));
+      await c.espera(450);
+    }
+    c.passo(2);
+    const cartao = c.$('w-mariana');
+    await c.toque(cartao);
+    cartao.classList.add('realce');
+    c.tela.querySelector('.w-pop').classList.add('on');
+    await c.espera(3000);
+    c.passo(3);
+    await c.toque(c.$('w-fora'));
+    c.tela.querySelector('.w-pop').classList.remove('on');
+    await c.espera(1400);
+    c.passo(4);
+  };
+
   /* ---------------- liga tudo ---------------- */
   function iniciar() {
     semViuvas(document.body);
     new MutationObserver(pedirSoltar).observe(document.body, { childList: true, subtree: true, characterData: true });
     window.addEventListener('resize', pedirSoltar);
     pedirSoltar();
-    revelar();
 
     const heroi = document.querySelector('.heroi .palco');
     const cenas = [];
@@ -403,7 +516,7 @@
       if (nova && !calmo.matches) nova.classList.add('m-some');
       if (!calmo.matches) {
         heroi.querySelector('#h-todos').textContent = '41';
-        heroi.querySelector('#h-novos').textContent = '3';
+        heroi.querySelector('#h-novos').textContent = '2';
       }
       cenas.push(new Cena(heroi, ROTEIROS.chega));
     }
@@ -411,18 +524,114 @@
       const r = ROTEIROS[sec.dataset.cena];
       if (r) cenas.push(new Cena(sec, r));
     });
-    if (calmo.matches || !('IntersectionObserver' in window)) return; // sem movimento: tudo parado e legível
+
+    // cenas que trocam de passo com a rolagem (só no computador): a cena fica parada e a página corre por trás
+    const rolaveis = [];
+    if (!calmo.matches) cenas.forEach(c => {
+      if (!c.sec.dataset.rolar) return;
+      c.rolavel = true;
+      const fixa = document.createElement('div');
+      fixa.className = 'cena-fixa';
+      while (c.sec.firstChild) fixa.appendChild(c.sec.firstChild);
+      c.sec.appendChild(fixa);
+      c.sec.classList.add('rolar', 'n' + c.passos.length);
+      rolaveis.push(c);
+    });
+    const porRolagem = c => c.rolavel && largo.matches;
+
+    // cada passo vira um botão: tocar mostra só aquele passo, com calma, e a cena para ali
+    const svg = (nome, classe) => {
+      const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      s.setAttribute('class', classe || 'ic');
+      s.setAttribute('aria-hidden', 'true');
+      const u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+      u.setAttribute('href', '#i-' + nome);
+      s.appendChild(u);
+      return s;
+    };
+    function verPasso(c, k) {
+      if (porRolagem(c)) {
+        // a rolagem manda nesta cena: vai até o ponto da página em que esse passo aparece
+        const r = c.sec.getBoundingClientRect();
+        const total = Math.max(1, r.height - innerHeight);
+        window.scrollTo({ top: window.scrollY + r.top + total * (k - 0.5) / c.passos.length, behavior: 'auto' });
+        return;
+      }
+      c.rodar(k);
+      if (!largo.matches) c.tela.closest('.palco').scrollIntoView({ block: 'nearest', behavior: calmo.matches ? 'auto' : 'smooth' });
+    }
+    function textosDica() {
+      cenas.forEach(c => {
+        if (!c.dica) return;
+        c.dica.textContent = sv(porRolagem(c) ? 'Role a página para seguir os passos, ou clique num passo.'
+          : largo.matches ? 'Clique num passo para ver com calma o que acontece nele.' : 'Toque num passo para ver com calma o que acontece nele.');
+      });
+    }
+    cenas.forEach(c => {
+      const ol = c.sec.querySelector('.passos');
+      if (!ol) return;
+      ol.querySelectorAll('li').forEach(li => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'passo-btn';
+        while (li.firstChild) b.appendChild(li.firstChild);
+        li.appendChild(b);
+        b.addEventListener('click', () => verPasso(c, +li.dataset.p));
+      });
+      c.dica = document.createElement('p');
+      c.dica.className = 'passos-dica';
+      ol.after(c.dica);
+      const ver = document.createElement('button');
+      ver.type = 'button';
+      ver.className = 'ver-tudo';
+      ver.append(svg('refresh-cw'), document.createTextNode(sv('Ver a cena inteira')));
+      ver.addEventListener('click', () => { c.parar(); c.rodar(); });
+      c.dica.after(ver);
+    });
+    textosDica();
+    revelar();
+    if (calmo.matches || !('IntersectionObserver' in window)) return; // sem movimento: parado e legível (o passo tocado aparece pronto)
 
     const porPalco = new Map(cenas.map(c => [c.tela.closest('.palco'), c]));
     const io = new IntersectionObserver(es => es.forEach(e => {
       const c = porPalco.get(e.target);
-      if (!c) return;
+      if (!c || porRolagem(c)) return;
       if (e.isIntersecting) c.rodar(); else c.parar();
     }), { threshold: 0.45 });
     porPalco.forEach((c, palco) => io.observe(palco));
+
+    let pedidoRola = 0;
+    function rolagem() {
+      pedidoRola = 0;
+      rolaveis.forEach(c => {
+        if (!largo.matches) return;
+        const r = c.sec.getBoundingClientRect();
+        if (!(r.top < innerHeight * 0.5 && r.bottom > innerHeight * 0.5)) {
+          if (c.passoRolado) { c.passoRolado = 0; c.parar(); }
+          return;
+        }
+        const total = Math.max(1, r.height - innerHeight);
+        const p = Math.min(0.999, Math.max(0, -r.top / total));
+        const k = 1 + Math.floor(p * c.passos.length);
+        if (k !== c.passoRolado) { c.passoRolado = k; c.rodar(k); }
+      });
+    }
+    window.addEventListener('scroll', () => { if (!pedidoRola) pedidoRola = requestAnimationFrame(rolagem); }, { passive: true });
+    largo.addEventListener('change', () => {
+      rolaveis.forEach(c => { c.passoRolado = 0; c.parar(); });
+      textosDica();
+      if (largo.matches) rolagem();
+      else rolaveis.forEach(c => {
+        const r = c.tela.closest('.palco').getBoundingClientRect();
+        if (r.bottom > 0 && r.top < innerHeight) c.rodar();
+      });
+    });
+    rolagem();
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) cenas.forEach(c => c.parar());
-      else porPalco.forEach((c, palco) => {
+      if (document.hidden) { cenas.forEach(c => { c.passoRolado = 0; c.parar(); }); return; }
+      rolagem();
+      porPalco.forEach((c, palco) => {
+        if (porRolagem(c)) return;
         const r = palco.getBoundingClientRect();
         if (r.bottom > 0 && r.top < innerHeight) c.rodar();
       });
