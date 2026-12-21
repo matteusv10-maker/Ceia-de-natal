@@ -517,7 +517,7 @@
     return S.pessoas.filter(p => {
       const f = filtro || S.filtro;
       if (f === 'meus' && (!S.eu || p.atendente !== S.eu)) return false;
-      if (f === 'livres' && p.atendente) return false;
+      if (f === 'livres' && (p.atendente || concluida(p))) return false;
       if (q) {
         const nomeOk = semAcento(p.nome).indexOf(q) >= 0;
         const foneOk = qd.length >= 3 && p.fone.indexOf(qd) >= 0;
@@ -728,6 +728,7 @@
         h('p', { class: 'proximo-rot' }, [iconeEtapa(etapa(p)), 'Próximo passo']),
         h('h3', { class: 'proximo-q', id: 'q-prox-' + q.k, text: q.q }),
         prox === 'resposta' && p.resposta === 'Não' ? h('p', { class: 'proximo-dica', text: 'Ainda sem resposta. Vale tentar de novo pelo WhatsApp ou ligar.' }) : null,
+        prox === 'boas' && p.fone ? h('p', { class: 'proximo-dica', text: 'O botão WhatsApp acima já abre a conversa com a mensagem de boas-vindas escrita.' }) : null,
         controle(p, q, 'prox'),
       ]));
     } else {
@@ -743,15 +744,17 @@
 
     // atendimento: qualquer pessoa da equipe continua o atendimento (mesmo que seja de outra) ou repassa
     const minha = !!S.eu && p.atendente === S.eu;
-    const possoAgir = !!S.eu;
+    const fim = concluida(p);
+    const possoAgir = !!S.eu && !fim;
     const g = h('div', { class: 'g' });
     g.append(h('div', { class: 'celula' }, [
       p.atendente
         ? h('span', { class: 'av' + (minha ? ' av-eu' : ''), 'aria-hidden': 'true', text: iniciais(p.atendente) })
         : h('span', { class: 'av ninguem', 'aria-hidden': 'true' }, icone('circle-user')),
       h('span', { class: 'cel-txt' + (p.atendente ? '' : ' ninguem') }, p.atendente
-        ? [minha ? 'Você' : p.atendente, h('small', { text: 'está atendendo' })]
-        : ['Ninguém atendendo', h('small', { text: 'Esta pessoa ainda espera alguém da equipe' })]),
+        ? [minha ? 'Você' : p.atendente, h('small', { text: fim ? (minha ? 'atendeu esta pessoa' : 'atendeu') : 'está atendendo' })]
+        : fim ? ['Ninguém marcado', h('small', { text: 'A jornada terminou sem atendente anotado' })]
+          : ['Ninguém atendendo', h('small', { text: 'Esta pessoa ainda espera alguém da equipe' })]),
     ]));
     if (possoAgir && !minha) {
       g.append(h('button', { type: 'button', class: 'celula acao-linha', 'data-acao': 'assumir', 'data-foco': 'assumir' }, [
@@ -760,7 +763,7 @@
         icone('chevron-right', 'chev'),
       ]));
     }
-    const outros = S.equipe.filter(n => n !== p.atendente);
+    const outros = fim ? [] : S.equipe.filter(n => n !== p.atendente);
     if (outros.length) {
       const sel = h('select', { 'data-acao': 'atendente', 'data-foco': 'atend', 'aria-label': 'Repassar o atendimento para outra pessoa da equipe' });
       sel.append(h('option', { value: '', disabled: true, text: 'Escolha quem vai atender' }));
@@ -771,7 +774,7 @@
         h('span', { class: 'cel-txt', text: p.atendente ? 'Repassar para outra pessoa' : 'Passar para alguém da equipe' }),
         icone('chevron-right', 'chev'), sel,
       ]));
-    } else if (!S.equipe.length) {
+    } else if (!fim && !S.equipe.length) {
       g.append(h('p', { class: 'celula cel-txt ninguem', text: 'Para marcar quem atende, coloque os nomes da equipe na aba Equipe da planilha.' }));
     }
     corpo.append(h('h3', { class: 'g-rot', text: 'Atendimento' }), g);
@@ -940,11 +943,18 @@
     if (!p || !campo) return;
     const k = campo.dataset.texto;
     const v = textoLimpo(campo);
-    if (v !== (campo.dataset.longo ? limparLongo(p[k]) : p[k])) salvar(p, k, v);
+    if (v !== (campo.dataset.longo ? limparLongo(p[k]) : p[k])) (k === 'obs' ? salvar(p, k, v) : responder(p, k, v));
     else atualizarSujo(campo);
   }
 
   /* ---------------- salvar ---------------- */
+
+  // resposta de uma pergunta da jornada: se ninguém atende a pessoa, quem respondeu passa a atender
+  function responder(p, campo, para) {
+    const assumir = !!para && !p.atendente && !!S.eu && S.equipe.indexOf(S.eu) >= 0;
+    salvar(p, campo, para);
+    if (assumir) salvar(p, 'atendente', S.eu, false, 'Salvo. Agora você atende ' + primeiroNome(p.nome));
+  }
 
   function salvar(p, campo, para, desfazendo, msgOk) {
     const de = p[campo];
@@ -1115,7 +1125,7 @@
   }
   function prepararFiltros() {
     const P = S.painel;
-    P.pessoa = opcoes($('f-pessoa'), [['', 'Toda a equipe']].concat(equipePainel().map(n => [n, n]), [[NINGUEM, 'Sem ninguém atendendo']]), P.pessoa);
+    P.pessoa = opcoes($('f-pessoa'), [['', 'Toda a equipe']].concat(equipePainel().map(n => [n, n]), [[NINGUEM, 'Sem atendente']]), P.pessoa);
     P.dep = opcoes($('f-dep'), [['', 'Todos os departamentos']].concat(depsPainel().map(n => [n, n]), [[SEM_DEP, 'Sem departamento ainda']]), P.dep);
     $('f-periodo').value = P.periodo;
     $('f-datas').hidden = P.periodo !== 'datas';
@@ -1372,7 +1382,7 @@
     else if (P.pessoa) nomes = [P.pessoa];
     const gente = nomes.map(n => contas(n, F.filter(p => p.atendente === n), false))
       .sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, 'pt-BR'));
-    if (!P.pessoa || P.pessoa === NINGUEM) gente.push(contas('Sem ninguém', F.filter(p => !p.atendente), true));
+    if (!P.pessoa || P.pessoa === NINGUEM) gente.push(contas('Sem atendente', F.filter(p => !p.atendente), true));
     const tabEquipe = tabela(['Pessoa', 'Atendendo', 'Concluídas', 'Paradas', 'Total'], gente.map(x => [
       h('span', { class: 'tab-pessoa' }, [avatar(x), h('span', { text: x.nome })]),
       fmt(x.atendendo), fmt(x.concluidas),
@@ -1645,7 +1655,7 @@
       if (alvo.dataset.campo) {
         const c = alvo.dataset.campo;
         const v = alvo.dataset.valor;
-        salvar(p, c, p[c] === v ? '' : v); // tocar de novo na escolha desmarca
+        responder(p, c, p[c] === v ? '' : v); // tocar de novo na escolha desmarca
       }
     });
     ficha.addEventListener('change', e => {
