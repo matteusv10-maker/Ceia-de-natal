@@ -16,7 +16,7 @@
   --vidro-brilho:inset 0 1px 0 rgba(255,255,255,.09);
   --desfoque:blur(26px) saturate(160%);
   /* Liquid Glass (escuro): tinta, reflexo, aro de luz, luz interna e sombra */
-  --lg-tinta:rgba(30,32,44,.38); --lg-tinta-forte:rgba(22,23,31,.74);
+  --lg-tinta:rgba(30,32,44,.38); --lg-tinta-media:rgba(24,25,33,.56); --lg-tinta-forte:rgba(22,23,31,.74);
   --lg-fundo:linear-gradient(180deg,rgba(255,255,255,.14) 0%,rgba(255,255,255,.045) 46%,rgba(255,255,255,.075) 100%);
   --lg-aro:linear-gradient(150deg,rgba(255,255,255,.62) 0%,rgba(255,255,255,.14) 20%,rgba(255,255,255,0) 46%,rgba(255,255,255,.05) 70%,rgba(255,255,255,.36) 100%);
   --lg-luz:inset 0 1px 1px rgba(255,255,255,.3),inset 0 -1.5px 2px rgba(0,0,0,.34),inset 0 0 16px rgba(255,255,255,.045);
@@ -63,8 +63,9 @@ h1,h2,h3,.sub,.nota,.nota-campo,.erro,.vazio p,.kpi-rot,.kpi-sub,.card-tit,.card
 
 /* ---------- vidro ---------- */
 .grupo,.g,.acao,.cartao,.seg,.busca,.btn-ic,.voltar{
-  position:relative;background:var(--vidro);border:1px solid var(--vidro-borda);box-shadow:var(--vidro-brilho);
-  -webkit-backdrop-filter:var(--desfoque);backdrop-filter:var(--desfoque)}
+  position:relative;background:var(--vidro);border:1px solid var(--vidro-borda);box-shadow:var(--vidro-brilho)}
+/* o desfoque fica só nos controles que flutuam; grupos, cartões e botões da ficha são conteúdo */
+.seg,.busca,.btn-ic,.voltar{-webkit-backdrop-filter:var(--desfoque);backdrop-filter:var(--desfoque)}
 /* borda de luz do Liquid Glass: mais clara no canto de cima, some no meio */
 .abas::before,.menu::before,.aviso::before{
   content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;
@@ -397,7 +398,7 @@ h1,h2,h3,.sub,.nota,.nota-campo,.erro,.vazio p,.kpi-rot,.kpi-sub,.card-tit,.card
 .menu .perigo{color:var(--no)}
 
 /* ---------- ficha da pessoa: pop-up que abre ao tocar no cartão ---------- */
-.ficha{position:fixed;inset:0;z-index:40;display:flex;align-items:flex-end;justify-content:center;background:rgba(4,4,8,.58);
+.ficha{position:fixed;inset:0;z-index:40;display:flex;align-items:flex-end;justify-content:center;background:rgba(4,4,8,.42);
   opacity:0;visibility:hidden;transition:opacity .22s,visibility 0s linear .22s}
 .ficha.aberta{opacity:1;visibility:visible;transition:opacity .22s}
 body.travado{overflow:hidden}
@@ -405,9 +406,14 @@ body.travado{overflow:hidden}
   transform:translateY(28px);transition:transform .32s var(--ease)}
 .ficha.aberta .ficha-caixa{transform:none}
 .ficha-barra{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:flex-end;min-height:60px;padding:max(8px,env(safe-area-inset-top)) 12px 8px;
-  background:linear-gradient(180deg,rgba(14,14,17,.94),rgba(14,14,17,0));border-bottom:1px solid transparent;transition:border-color .2s,background .2s}
-.ficha-caixa.rolou .ficha-barra{border-bottom-color:var(--linha);background:rgba(14,14,17,.97)}
-.fechar{width:44px;height:44px;display:grid;place-items:center;padding:0;border:1px solid var(--vidro-borda);border-radius:50%;background:var(--campo);color:var(--txt);cursor:pointer}
+  --borda-rol:14,14,17}
+/* borda de rolagem: o que passa por baixo some aos poucos, desfocado, sem faixa sólida nem linha */
+.ficha-barra::before{content:"";position:absolute;inset:0 0 -22px;z-index:-1;pointer-events:none;opacity:0;transition:opacity .2s;
+  background:linear-gradient(180deg,rgba(var(--borda-rol),.92) 0%,rgba(var(--borda-rol),.7) 55%,rgba(var(--borda-rol),0) 100%);
+  -webkit-backdrop-filter:blur(12px) saturate(150%);backdrop-filter:blur(12px) saturate(150%);
+  -webkit-mask:linear-gradient(180deg,#000 60%,transparent);mask:linear-gradient(180deg,#000 60%,transparent)}
+.ficha-caixa.rolou .ficha-barra::before{opacity:1}
+.fechar{position:relative;width:44px;height:44px;display:grid;place-items:center;padding:0;border:1px solid var(--vidro-borda);border-radius:50%;background:var(--campo);color:var(--txt);cursor:pointer}
 .fechar .ic{width:20px;height:20px}
 .ficha-barra-nome{position:absolute;left:50%;max-width:calc(100% - 136px);transform:translateX(-50%);font-size:var(--fs-corpo);font-weight:600;
   line-height:1.2;text-align:center;opacity:0;transition:opacity .2s}
@@ -434,15 +440,14 @@ body.travado{overflow:hidden}
 .acoes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:24px}
 .acao{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:78px;border-radius:20px;
   color:var(--txt);font-size:var(--fs-sub);font-weight:600;text-decoration:none;transition:transform .15s var(--ease)}
-.acao .ic{width:24px;height:24px;color:var(--accent-txt)}
+.acao .ic{width:24px;height:24px;color:var(--txt)}
 .acao-wa .ic{color:var(--wa)}
 .acao:active{transform:scale(.97)}
 
 /* próximo passo: a única pergunta em destaque */
 .proximo{position:relative;margin-top:16px;padding:20px;border:1px solid var(--accent-borda);border-radius:24px;
   background:radial-gradient(120% 95% at 0% 0%,rgba(123,147,255,.24),rgba(123,147,255,.05) 55%,rgba(255,255,255,.025));
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 18px 44px rgba(50,70,200,.16);
-  -webkit-backdrop-filter:var(--desfoque);backdrop-filter:var(--desfoque)}
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 18px 44px rgba(50,70,200,.16)}
 .proximo[aria-busy="true"]{opacity:.7}
 .proximo-rot{display:flex;align-items:center;gap:8px;margin:0;font-size:var(--fs-nota);font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--accent-txt)}
 .proximo-rot .etapa-ic{width:18px;height:18px;color:var(--accent-txt)}
@@ -743,8 +748,7 @@ body[data-ficha="aberta"] .aviso{bottom:calc(20px + var(--seguro-b))}
   .ficha{align-items:center;padding:32px}
   .ficha-caixa{width:min(100%,560px);height:auto;max-height:100%;border:1px solid var(--vidro-borda);border-radius:12px;background:#141418;
     box-shadow:0 24px 70px rgba(0,0,0,.6);transform:translateY(8px) scale(.985);transition:transform .22s var(--ease);scrollbar-width:thin}
-  .ficha-barra{min-height:44px;padding:8px 10px;background:linear-gradient(180deg,rgba(20,20,24,.95),rgba(20,20,24,0))}
-  .ficha-caixa.rolou .ficha-barra{background:rgba(20,20,24,.97)}
+  .ficha-barra{min-height:44px;padding:8px 10px;--borda-rol:20,20,24}
   .fechar{width:26px;height:26px;border-radius:6px}
   .fechar .ic{width:14px;height:14px}
   .ficha-barra-nome{font-size:var(--fs-corpo)}
@@ -892,23 +896,33 @@ body[data-ficha="aberta"] .aviso{bottom:calc(20px + var(--seguro-b))}
 
 
 /* ============ Liquid Glass ============
-   Camadas: o que fica atrás é refratado (filtro #lg-refr, só no Chromium), desfocado e saturado;
+   Camadas: o que fica atrás é desfocado, saturado e depois refratado (filtro #lg-refr, só no Chromium);
+   a ordem importa: com o url() antes do blur(), o Chrome descarta o desfoque e o fundo aparece nítido;
    por cima, a tinta escura, o reflexo de cima para baixo, o aro de luz (mais forte no canto de cima
    e no de baixo) e a luz interna. Vale no celular e no computador. */
-html :is(.busca,.seg,.btn-ic,.filtro,.knav,.voltar){
+html :is(.busca,.seg,.btn-ic,.filtro,.knav,.voltar,.fechar){
   background:var(--lg-fundo),var(--lg-tinta);border-color:rgba(255,255,255,.05);box-shadow:var(--lg-luz),var(--lg-sombra);
   -webkit-backdrop-filter:var(--lg-desf);backdrop-filter:var(--lg-desf)}
 html :is(.lista-op,.menu,.aviso,.dlg){
   background:var(--lg-fundo),var(--lg-tinta-forte);border-color:rgba(255,255,255,.06);
   box-shadow:inset 0 1px 1px rgba(255,255,255,.34),inset 0 0 0 1px rgba(255,255,255,.07),inset 0 -1px 2px rgba(0,0,0,.4),0 24px 60px rgba(0,0,0,.55);
   -webkit-backdrop-filter:var(--lg-desf-forte);backdrop-filter:var(--lg-desf-forte)}
-html.lg-refr :is(.busca,.seg,.btn-ic,.filtro,.knav,.voltar){backdrop-filter:url(#lg-refr) var(--lg-desf)}
-html.lg-refr :is(.lista-op,.menu,.aviso,.dlg){backdrop-filter:url(#lg-refr) var(--lg-desf-forte)}
+html.lg-refr :is(.busca,.seg,.btn-ic,.filtro,.knav,.voltar,.fechar){backdrop-filter:var(--lg-desf) url(#lg-refr)}
+html.lg-refr :is(.lista-op,.menu,.aviso,.dlg){backdrop-filter:var(--lg-desf-forte) url(#lg-refr)}
 /* aro de luz: só a borda, por máscara */
-html :is(.busca,.seg,.btn-ic,.filtro,.knav,.voltar)::after{
+html :is(.busca,.seg,.btn-ic,.filtro,.knav,.voltar,.fechar)::after{
   content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;pointer-events:none;background:var(--lg-aro);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
 html :is(.menu,.aviso)::before{background:var(--lg-aro)}
+/* o fechar fica dentro da ficha: sombra curta */
+html .fechar{box-shadow:var(--lg-luz),0 2px 8px rgba(0,0,0,.35)}
+/* barra de abas do celular: o mesmo vidro dos outros controles, com o conteúdo passando por trás */
+@media (max-width:1023px){
+  html .abas{background:var(--lg-fundo),var(--lg-tinta-media);box-shadow:inset 0 1px 1px rgba(255,255,255,.3),inset 0 -1px 2px rgba(0,0,0,.36),0 16px 40px rgba(0,0,0,.5);
+    -webkit-backdrop-filter:var(--lg-desf-forte);backdrop-filter:var(--lg-desf-forte)}
+  html.lg-refr .abas{backdrop-filter:var(--lg-desf-forte) url(#lg-refr)}
+  html .abas::before{background:var(--lg-aro)}
+}
 /* a opção escolhida é uma lente de vidro mais clara dentro da cápsula */
 html .seg button[aria-pressed="true"]{background:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.09));
   box-shadow:inset 0 1px 1px rgba(255,255,255,.42),inset 0 -1px 1px rgba(0,0,0,.28),0 2px 8px rgba(0,0,0,.4)}
@@ -926,15 +940,15 @@ html .av.ninguem{color:var(--txt-3);background:radial-gradient(120% 120% at 28% 
 /* colunas do quadro: vidro claro sobre o fundo, com o aro de luz */
 html .kcol{box-shadow:inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 1px rgba(255,255,255,.015)}
 @supports (background:color-mix(in srgb,red 10%,blue)){
-  html .kcol{background:linear-gradient(180deg,color-mix(in srgb,var(--kc) 11%,rgba(255,255,255,.04)),color-mix(in srgb,var(--kc) 5%,rgba(255,255,255,.012)))}
+  html .kcol{background:linear-gradient(180deg,color-mix(in srgb,var(--kc) 10%,rgba(255,255,255,.04)) 0,color-mix(in srgb,var(--kc) 3%,rgba(255,255,255,.026)) 160px,rgba(255,255,255,.026) 100%)}
 }
 @media (min-width:1024px){
   /* a ficha em pop-up também é vidro: o quadro aparece desfocado e refratado atrás dela */
   html .ficha-caixa{background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02) 30%),rgba(15,15,20,.8);
     box-shadow:inset 0 1px 1px rgba(255,255,255,.3),inset 0 0 0 1px rgba(255,255,255,.06),0 30px 80px rgba(0,0,0,.6);
     -webkit-backdrop-filter:var(--lg-desf-forte);backdrop-filter:var(--lg-desf-forte)}
-  html.lg-refr .ficha-caixa{backdrop-filter:url(#lg-refr) var(--lg-desf-forte)}
-  html .ficha-caixa.rolou .ficha-barra,html .ficha-barra{background:rgba(18,18,24,.72);-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%)}
+  html.lg-refr .ficha-caixa{backdrop-filter:var(--lg-desf-forte) url(#lg-refr)}
+  html .ficha-barra{--borda-rol:16,16,21}
 }
 
 /* menos movimento e menos transparência, quando o aparelho pede */
@@ -946,15 +960,18 @@ html .kcol{box-shadow:inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 1px rgba(25
   .grupo,.g,.acao,.cartao,.seg,.busca,.btn-ic,.voltar,.abas,.menu,.lista-op,.aviso,.cab,.proximo,.ficha-caixa,.ficha-barra,.filtro,.knav{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
   .cab{background:none}
   .grupo,.g,.acao,.cartao,.seg,.busca,.btn-ic,.voltar{background:#17171b}
-  .abas,.menu,.lista-op,.aviso,.ficha-barra,.knav{background:#1d1d22}
+  .abas,.menu,.lista-op,.aviso,.knav{background:#1d1d22}
   .ficha-caixa{background:#0c0c0f}
-  html :is(.busca,.seg,.btn-ic,.filtro,.knav,.voltar){background:#17171b}
+  html :is(.busca,.seg,.btn-ic,.filtro,.knav,.voltar,.fechar){background:#17171b}
+  html .abas{background:#1d1d22;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  .ficha-barra::before{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;-webkit-mask:none;mask:none;background:rgb(var(--borda-rol))}
   html :is(.lista-op,.menu,.aviso,.dlg,.ficha-caixa){background:#1d1d22;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-  html :is(.busca,.seg,.btn-ic,.filtro,.knav,.voltar)::after{display:none}
+  html :is(.busca,.seg,.btn-ic,.filtro,.knav,.voltar,.fechar)::after{display:none}
 }
 @supports not ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
-  html :is(.busca,.seg,.btn-ic,.filtro,.knav,.voltar){background:var(--lg-fundo),#17171b}
+  html :is(.busca,.seg,.btn-ic,.filtro,.knav,.voltar,.fechar){background:var(--lg-fundo),#17171b}
   html :is(.lista-op,.menu,.aviso,.dlg){background:var(--lg-fundo),#1d1d22}
   .grupo,.g,.acao,.cartao,.seg,.busca,.btn-ic,.voltar{background:#17171b}
-  .abas,.menu,.lista-op,.aviso,.ficha-barra,.knav{background:#1d1d22}
+  .abas,.menu,.lista-op,.aviso,.knav{background:#1d1d22}
+  .ficha-barra::before{background:rgb(var(--borda-rol));-webkit-mask:none;mask:none}
 }
