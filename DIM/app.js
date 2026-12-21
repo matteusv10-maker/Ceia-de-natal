@@ -20,7 +20,7 @@
   const SIM_NAO = ['Sim', 'Não'];
   const DECISOES = ['Aceitei a Jesus', 'Me reconciliei', 'Quero ser membro'];
   const DECISAO_CURTA = { 'Aceitei a Jesus': 'Aceitou Jesus', 'Me reconciliei': 'Reconciliou', 'Quero ser membro': 'Quer ser membro' };
-  const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'depto', 'resp', 'motivo', 'atendente', 'atualizado', 'nasc', 'obs'];
+  const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'depto', 'resp', 'motivo', 'atendente', 'atualizado', 'nasc', 'obs', 'editado'];
   const OBS_MAX = 1000;
   const NINGUEM = '\u0000ninguem';
   const SEM_DEP = '\u0000sem';
@@ -304,6 +304,8 @@
     if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !ID_OK.test(p.id)) return null;
     const o = { id: p.id, quando: typeof p.quando === 'number' && isFinite(p.quando) ? p.quando : null };
     CAMPOS_TEXTO.forEach(k => { o[k] = typeof p[k] === 'string' ? p[k] : ''; });
+    // os dados como estão no servidor: é o que vai junto quando alguém corrige (confere se ninguém mudou antes)
+    o.cru = { nome: o.nome, whats: o.whats, nasc: o.nasc, decisao: o.decisao };
     if (!/^\d{10,11}$/.test(o.fone)) o.fone = '';
     if (!lerNasc(o.nasc)) o.nasc = '';
     o.origem = typeof p.origem === 'string' && p.origem.trim() ? limpar(p.origem, 60) : ORIGEM_PADRAO;
@@ -788,6 +790,8 @@
       p.naPlanilha ? null : h('p', { class: 'pessoa-fora', text: 'Esta linha saiu da planilha. A cópia continua guardada no sistema.' }),
       p.nasc ? h('p', { class: 'pessoa-nasc', text: 'Nasceu em ' + p.nasc + (idade(p.nasc) != null ? ' · ' + idade(p.nasc) + (idade(p.nasc) === 1 ? ' ano' : ' anos') : '') }) : null,
       p.whats ? h('p', { class: 'pessoa-fone', text: p.whats }) : null,
+      p.editado ? h('p', { class: 'pessoa-editado', text: textoEditado(p.editado) }) : null,
+      h('button', { type: 'button', class: 'btn-editar', id: 'ficha-editar', 'data-acao': 'editar', 'data-foco': 'editar' }, [icone('user-pen'), h('span', { text: 'Editar dados' })]),
     ]));
     if (p.fone) {
       corpo.append(h('div', { class: 'acoes' }, [
@@ -897,8 +901,99 @@
     // o atendimento fecha a ficha: tudo o mais vem antes
     corpo.append(...atendimento);
     if (p.atualizado) corpo.append(h('p', { class: 'ficha-rodape', text: 'Última mudança: ' + p.atualizado }));
+    // apagar fica por último, longe do resto, e só para admin (vai para a lixeira)
+    if (S.admin) {
+      corpo.append(h('div', { class: 'g g-apagar' }, h('button', {
+        type: 'button', class: 'celula acao-linha perigo', id: 'ficha-apagar', 'data-acao': 'apagar', 'data-foco': 'apagar',
+      }, [icone('trash-2'), h('span', { class: 'cel-txt', text: 'Apagar ficha' })])));
+    }
     frag.append(corpo);
     return frag;
+  }
+
+  // "21/12/2026 14:03 · Mateus Vieira" vira "Dados corrigidos em 21/12/2026 por Mateus Vieira"
+  function textoEditado(t) {
+    const i = t.indexOf(' · ');
+    return i > 0 ? 'Dados corrigidos em ' + t.slice(0, 10) + ' por ' + t.slice(i + 3) : 'Dados corrigidos no sistema';
+  }
+
+  // corrige nome, WhatsApp, nascimento e decisão. Vale para toda a equipe; a planilha continua como está
+  function editarDados(p) {
+    const c = p.cru;
+    const ops = DECISOES.slice();
+    if (c.decisao && ops.indexOf(c.decisao) < 0) ops.push(c.decisao);
+    dialogo({
+      tit: 'Editar dados', txt: 'A correção vale para toda a equipe. A planilha de decisões continua como está.',
+      sim: 'Salvar', volta: 'ficha-editar',
+      campos: [
+        { k: 'nome', rot: 'Nome e sobrenome', tipo: 'text', valor: c.nome, max: 80 },
+        { k: 'whats', rot: 'WhatsApp', tipo: 'text', valor: c.whats, max: 20, modo: 'tel', cap: 'off', mascara: 'fone', dica: '(11) 91234-5678' },
+        { k: 'nasc', rot: 'Data de nascimento', tipo: 'text', valor: c.nasc, max: 10, modo: 'numeric', cap: 'off', mascara: 'data', dica: 'dd/mm/aaaa' },
+        { k: 'decisao', rot: 'Decisão', tipo: 'escolha', valor: c.decisao, opcoes: ops.map(v => ({ v, t: DECISAO_CURTA[v] || v })) },
+      ],
+      validar: v => {
+        const nome = limpar(v[0], 80);
+        if (nome !== c.nome && (nome.split(' ').length < 2 || !/\p{L}/u.test(nome))) return ['Escreva o nome e o sobrenome.', 'nome'];
+        if (v[1] !== c.whats && v[1]) {
+          let d = digitos(v[1]);
+          if (d.length > 11 && d.indexOf('55') === 0) d = d.slice(2);
+          if (!/^[1-9][1-9]\d{8,9}$/.test(d)) return ['Confira o WhatsApp: DDD e número, como (11) 91234-5678.', 'whats'];
+        }
+        if (v[2] !== c.nasc && v[2]) {
+          const dt = lerNasc(v[2]);
+          if (!dt || dt > new Date() || dt.getFullYear() < 1900) return ['Confira a data de nascimento: dia, mês e ano, como 25/03/1998.', 'nasc'];
+        }
+        if (!v[3]) return ['Escolha a decisão.', 'decisao'];
+        if (nome === c.nome && v[1] === c.whats && v[2] === c.nasc && v[3] === c.decisao) return ['Nenhum dado mudou. Corrija o que precisar ou toque em Cancelar.', 'nome'];
+        return '';
+      },
+      acao: async v => {
+        const r = await api({ acao: 'editar', token: S.token, id: p.id, de: c, para: { nome: limpar(v[0], 80), whats: v[1], nasc: v[2], decisao: v[3] } });
+        if (r.ok && r.pessoa) { trocar(r.pessoa); return r; }
+        // alguém mudou antes: mostra como ficou, e a pessoa edita de novo em cima do certo
+        if (r.erro === 'conflito' && r.pessoa) { trocar(r.pessoa); render(); aviso(msgDe(r, 'Alguém da equipe mudou isto agora.')); return null; }
+        if (r.erro === 'sumiu') { aviso(msgDe(r, 'Esta pessoa não está mais na lista.')); recarregar(false); return null; }
+        return r;
+      },
+      feito: () => { render(); aviso('Dados salvos'); focarDepois('ficha-editar'); },
+    });
+  }
+
+  // apagar = mandar para a lixeira (só admin, com a própria senha); dá para desfazer na hora
+  function apagarFicha(p) {
+    const id = p.id;
+    dialogo({
+      tit: 'Apagar a ficha de ' + primeiroNome(p.nome) + '?',
+      txt: 'A ficha sai da lista de toda a equipe e vai para a lixeira, no Painel, em Equipe e acessos. De lá, um admin pode restaurar. Para confirmar, digite a sua senha.',
+      sim: 'Apagar ficha', perigo: true, volta: 'ficha-apagar',
+      campos: [{ rot: 'Sua senha', auto: 'current-password' }],
+      validar: v => (!v[0] ? 'Digite a sua senha.' : ''),
+      acao: async v => {
+        const r = await api({ acao: 'apagar', token: S.token, id, senha: v[0] });
+        if (r.erro === 'sumiu') { aviso(msgDe(r, 'Esta ficha já não está na lista.')); recarregar(false); return null; }
+        return r;
+      },
+      feito: () => {
+        // fecha a ficha antes de tirar a pessoa da lista (o voltar do navegador não fecha nada depois)
+        const comHistorico = !!(history.state && history.state.ficha);
+        if (S.aberta === id) { fecharFicha(); if (comHistorico) history.back(); }
+        S.pessoas = S.pessoas.filter(x => x.id !== id);
+        if (S.eq) S.eq = null; // a lixeira do painel carrega de novo
+        render();
+        aviso('Ficha apagada. Ela fica na lixeira do Painel.', 'Desfazer', () => restaurarFicha(id), 8000);
+        recarregar(false);
+      },
+    });
+  }
+
+  async function restaurarFicha(id, nome) {
+    let r = null;
+    try { r = await api({ acao: 'restaurar', token: S.token, id }); } catch (e) { if (!e.sessao) aviso('Sem conexão. Confira a internet e tente de novo.'); return; }
+    if (!r.ok) { aviso(msgDe(r, 'Não deu para restaurar agora. Tente de novo.')); return; }
+    if (Array.isArray(r.membros)) S.eq = lerEquipe(r);
+    if (S.aba === 'painel' && S.modo === 'equipe') renderEquipe();
+    await recarregar(false);
+    aviso(nome ? 'A ficha de ' + primeiroNome(nome) + ' voltou para a lista' : 'A ficha voltou para a lista');
   }
 
   function renderFicha() {
@@ -1590,14 +1685,18 @@
     return {
       membros: (Array.isArray(r.membros) ? r.membros : [])
         .filter(m => m && typeof m.usuario === 'string' && /^[a-z0-9.]{3,40}$/.test(m.usuario) && typeof m.nome === 'string')
-        .map(m => ({ usuario: m.usuario, nome: limpar(m.nome, 60), admin: m.admin === true,
+        .map(m => ({ usuario: m.usuario, nome: limpar(m.nome, 60), admin: m.admin === true, mestre: m.mestre === true,
           acesso: ['sem', 'provisoria', 'ativo'].indexOf(m.acesso) >= 0 ? m.acesso : 'sem' })),
       planilhas: (Array.isArray(r.planilhas) ? r.planilhas : []).filter(x => x && typeof x.nome === 'string').map(x => ({
         nome: limpar(x.nome, 60), etiqueta: typeof x.etiqueta === 'string' ? limpar(x.etiqueta, 30) : '',
         ultima: typeof x.ultima === 'number' && isFinite(x.ultima) ? x.ultima : null,
         pessoas: numero(x.pessoas), fora: numero(x.fora), repetidas: numero(x.repetidas),
       })),
-      temSenhaDev: r.temSenhaDev === true,
+      lixeira: (Array.isArray(r.lixeira) ? r.lixeira : []).filter(x => x && typeof x.id === 'string' && ID_OK.test(x.id) && typeof x.nome === 'string').map(x => ({
+        id: x.id, nome: limpar(x.nome, 80), decisao: typeof x.decisao === 'string' ? x.decisao : '',
+        etiqueta: typeof x.etiqueta === 'string' ? limpar(x.etiqueta, 30) : '',
+        apagado: typeof x.apagado === 'number' && isFinite(x.apagado) ? x.apagado : null, por: typeof x.por === 'string' ? limpar(x.por, 60) : '',
+      })),
     };
   }
 
@@ -1646,7 +1745,7 @@
     // no computador, duas colunas: a equipe de um lado; planilhas e segurança do outro
     box.replaceChildren(
       h('div', { class: 'eq-col' }, [S.acessoNovo ? cardAcesso(S.acessoNovo) : null, cardEquipe()]),
-      h('div', { class: 'eq-col' }, [cardPlanilhas(), cardSeguranca()]));
+      h('div', { class: 'eq-col' }, [cardPlanilhas(), cardLixeira(), cardSeguranca()]));
     if (ativo && $(ativo)) $(ativo).focus({ preventScroll: true });
   }
 
@@ -1739,6 +1838,11 @@
       box.append(h('p', { class: 'eq-nota', text: 'Esta é a sua conta. No seu perfil você muda o seu nome, e a senha fica no menu da sua conta, no alto.' }));
       return box;
     }
+    if (m.mestre) { // o admin mestre: os outros só dão uma senha provisória nova (se ele esquecer a dele)
+      box.append(b('key-round', m.acesso === 'sem' ? 'Criar senha provisória' : 'Dar uma senha provisória nova', 'senha'));
+      box.append(h('p', { class: 'eq-nota', text: 'Esta é a conta do admin principal. O resto dela, só o próprio bispo muda.' }));
+      return box;
+    }
     box.append(...[
       b('user-pen', 'Mudar o nome', 'nome'),
       b('key-round', m.acesso === 'sem' ? 'Criar senha provisória' : 'Dar uma senha provisória nova', 'senha'),
@@ -1746,7 +1850,6 @@
       m.acesso === 'sem' ? null : b('log-out', 'Tirar o acesso', 'tirar', true),
       b('x', 'Tirar da equipe', 'remover', true),
     ].filter(Boolean));
-    if (m.admin) box.append(h('p', { class: 'eq-nota', text: 'Mexer em um admin pede a senha de desenvolvedor.' }));
     return box;
   }
 
@@ -1788,11 +1891,29 @@
         h('button', { type: 'button', class: 'celula acao-linha', id: 'eq-desconectar', 'data-eq': 'desconectar' }, [
           icone('log-out'), h('span', { class: 'cel-txt' }, ['Desconectar todos os aparelhos', h('small', { text: 'Todo mundo entra de novo, inclusive você.' })]),
         ]),
-        h('button', { type: 'button', class: 'celula acao-linha', id: 'eq-senha-dev', 'data-eq': 'senha-dev' }, [
-          icone('shield-check'), h('span', { class: 'cel-txt' }, ['Trocar a senha de desenvolvedor',
-            h('small', { text: S.eq.temSenhaDev ? 'É pedida para mexer em quem é admin.' : 'Ainda não foi criada.' })]),
-        ]),
       ]),
+    ]);
+  }
+
+  // fichas apagadas: nada some de vez; um toque em Restaurar e a ficha volta para a lista como estava
+  function cardLixeira() {
+    const L = S.eq.lixeira;
+    return h('section', { class: 'card', 'aria-labelledby': 'lx-tit' }, [
+      h('div', { class: 'card-cab' }, [
+        h('h2', { class: 'card-tit', id: 'lx-tit', text: 'Lixeira' }),
+        h('p', { class: 'card-sub', text: 'Fichas apagadas ficam guardadas aqui. Restaurar devolve a ficha para a lista, com todo o acompanhamento.' }),
+      ]),
+      L.length
+        ? h('ul', { class: 'g eq-lx' }, L.map(x => h('li', { class: 'celula' }, [
+          h('span', { class: 'cel-txt' }, [
+            h('span', { class: 'eq-pl-nome', text: x.nome }),
+            h('small', { text: (x.apagado ? 'Apagada em ' + dataBr(x.apagado) : 'Apagada') + (x.por ? ' por ' + x.por : '') }),
+          ]),
+          h('button', {
+            type: 'button', class: 'btn-sec eq-restaurar', id: 'lx-' + x.id, 'data-eq': 'restaurar', 'data-lx': x.id, 'aria-label': 'Restaurar a ficha de ' + x.nome,
+          }, [icone('rotate-ccw'), h('span', { text: 'Restaurar' })]),
+        ])))
+        : h('p', { class: 'card-vazio', text: 'Nenhuma ficha apagada.' }),
     ]);
   }
 
@@ -1830,14 +1951,11 @@
     const m = S.eq && S.eq.membros.find(x => x.usuario === usuario);
     if (!m) return;
     const nome = primeiroNome(m.nome);
-    // mexer em quem é admin pede a senha de desenvolvedor (tornar alguém admin, não)
-    const dev = m.admin;
-    const comDev = dev ? ' Como ' + nome + ' é admin, digite a senha de desenvolvedor.' : '';
     const volta = 'eq-m-' + usuario;
     if (acao === 'nome') { mudarNome(m, volta); return; }
     if (acao === 'perfil') { abrirPerfil('eq-a-perfil-' + usuario); return; }
     let o = null;
-    if (acao === 'senha' && m.acesso === 'sem' && !dev) {
+    if (acao === 'senha' && m.acesso === 'sem') {
       try {
         const r = await acaoEquipe({ acao: 'equipeSenha', usuario });
         if (r.ok) { renderEquipe(); focarDepois('eq-copiar'); } else aviso(msgDe(r, 'Não deu certo. Tente de novo.'));
@@ -1846,27 +1964,25 @@
     }
     if (acao === 'senha') {
       o = { tit: m.acesso === 'sem' ? 'Criar a senha de ' + nome + '?' : 'Dar uma senha provisória nova a ' + nome + '?',
-        txt: (m.acesso === 'sem' ? 'A senha aparece uma vez, para você mandar.' : 'A senha de agora deixa de valer e a conta sai de todos os aparelhos.') + comDev,
+        txt: m.acesso === 'sem' ? 'A senha aparece uma vez, para você mandar.' : 'A senha de agora deixa de valer e a conta sai de todos os aparelhos.',
         sim: 'Criar a senha', corpo: { acao: 'equipeSenha' }, foco: 'eq-copiar' };
     } else if (acao === 'admin' && !m.admin) {
       o = { tit: 'Tornar ' + nome + ' admin?', txt: 'Admins dão acessos, mexem na equipe e veem o painel.', sim: 'Tornar admin',
         corpo: { acao: 'equipeAdmin', admin: true }, ok: nome + ' agora é admin' };
     } else if (acao === 'admin') {
-      o = { tit: 'Tirar o admin de ' + nome + '?', txt: nome + ' continua na equipe e acompanha as pessoas, sem o painel.' + comDev,
+      o = { tit: 'Tirar o admin de ' + nome + '?', txt: nome + ' continua na equipe e acompanha as pessoas, sem o painel.',
         sim: 'Tirar o admin', corpo: { acao: 'equipeAdmin', admin: false }, ok: nome + ' não é mais admin' };
     } else if (acao === 'tirar') {
-      o = { tit: 'Tirar o acesso de ' + nome + '?', txt: 'A conta sai de todos os aparelhos e a senha deixa de valer. Dá para criar outra depois.' + comDev,
+      o = { tit: 'Tirar o acesso de ' + nome + '?', txt: 'A conta sai de todos os aparelhos e a senha deixa de valer. Dá para criar outra depois.',
         sim: 'Tirar o acesso', perigo: true, corpo: { acao: 'equipeTirar' }, ok: nome + ' está sem acesso' };
     } else if (acao === 'remover') {
-      o = { tit: 'Tirar ' + nome + ' da equipe?', txt: 'Sai da lista de quem atende e perde o acesso. Os atendimentos e o histórico ficam guardados.' + comDev,
+      o = { tit: 'Tirar ' + nome + ' da equipe?', txt: 'Sai da lista de quem atende e perde o acesso. Os atendimentos e o histórico ficam guardados.',
         sim: 'Tirar da equipe', perigo: true, corpo: { acao: 'equipeRemover' }, ok: nome + ' saiu da equipe', fecha: true };
     }
     if (!o) return;
     dialogo({
       tit: o.tit, txt: o.txt, sim: o.sim, perigo: o.perigo, volta,
-      campos: dev && !(acao === 'admin' && !m.admin) ? [{ rot: 'Senha de desenvolvedor' }] : [],
-      validar: v => (v.length && !v[0] ? 'Digite a senha de desenvolvedor.' : ''),
-      acao: v => acaoEquipe(Object.assign({ usuario }, o.corpo, v.length ? { dev: v[0] } : {})),
+      acao: () => acaoEquipe(Object.assign({ usuario }, o.corpo)),
       feito: () => {
         if (o.fecha) S.eqAberto = '';
         renderEquipe();
@@ -1880,22 +1996,19 @@
   // o nome que aparece no sistema muda; o usuário de entrar continua o mesmo
   function mudarNome(m, volta) {
     const eu = m.usuario === S.usuario;
-    const dev = m.admin;
     const campos = [{ rot: 'Nome e sobrenome', tipo: 'text', valor: m.nome }];
-    if (dev) campos.push({ rot: 'Senha de desenvolvedor' });
     dialogo({
       tit: eu ? 'Mudar o seu nome' : 'Mudar o nome de ' + primeiroNome(m.nome),
       txt: 'O nome novo aparece em todo o sistema, inclusive nas fichas que ' + (eu ? 'você atende' : 'a pessoa atende') +
-        '. Para entrar, o usuário continua ' + m.usuario + '.' + (dev ? (eu ? ' Como você é admin' : ' Como é admin') + ', digite a senha de desenvolvedor.' : ''),
+        '. Para entrar, o usuário continua ' + m.usuario + '.',
       sim: 'Salvar o nome', volta, campos,
       validar: v => {
         const n = limpar(v[0], 60);
         if (n.split(' ').filter(Boolean).length < 2 || !/\p{L}/u.test(n)) return 'Escreva o nome e o sobrenome.';
         if (n === m.nome) return 'O nome continua o mesmo. Escreva o nome novo.';
-        if (dev && !v[1]) return 'Digite a senha de desenvolvedor.';
         return '';
       },
-      acao: v => acaoEquipe(Object.assign({ acao: 'equipeNome', usuario: m.usuario, nome: limpar(v[0], 60) }, dev ? { dev: v[1] } : {})),
+      acao: v => acaoEquipe({ acao: 'equipeNome', usuario: m.usuario, nome: limpar(v[0], 60) }),
       feito: () => {
         renderEquipe();
         aviso('Nome trocado');
@@ -1947,16 +2060,10 @@
           acao: () => api({ acao: 'desconectarTodos', token: S.token }),
           feito: () => sessaoCaiu('Todos os aparelhos saíram, inclusive este. Entre de novo.'),
         });
-      } else if (q === 'senha-dev') {
-        dialogo({
-          tit: 'Trocar a senha de desenvolvedor', txt: 'Ela é pedida para mexer em quem é admin. Pelo menos 6 caracteres.',
-          sim: 'Trocar', volta: 'eq-senha-dev',
-          campos: [{ rot: 'Senha de desenvolvedor de agora' }, { rot: 'Nova senha de desenvolvedor', auto: 'new-password' }, { rot: 'Repita a nova', auto: 'new-password' }],
-          validar: v => (!v[0] ? 'Digite a senha de agora.' : v[1].trim().length < 6 ? 'A nova precisa ter pelo menos 6 caracteres.'
-            : v[1] !== v[2] ? 'As duas novas não são iguais.' : v[1] === v[0] ? 'A nova precisa ser diferente da de agora.' : ''),
-          acao: v => api({ acao: 'equipeSenhaDev', token: S.token, dev: v[0], nova: v[1] }),
-          feito: () => aviso('Senha de desenvolvedor trocada'),
-        });
+      } else if (q === 'restaurar' && t.dataset.lx && !t.disabled) {
+        const x = S.eq.lixeira.find(y => y.id === t.dataset.lx);
+        t.disabled = true;
+        restaurarFicha(t.dataset.lx, x && x.nome).then(() => focarDepois('lx-tit'));
       }
     });
     box.addEventListener('submit', e => { if (e.target.id === 'eq-form') { e.preventDefault(); adicionarMembro(); } });
@@ -2113,18 +2220,7 @@
     $('dlg-topo').hidden = !o.topo;
     tx($('dlg-nao'), o.nao || 'Cancelar');
     const campos = o.campos || [];
-    $('dlg-campos').replaceChildren(...campos.map((c, i) => h('div', { class: 'dlg-campo' }, [
-      h('label', { class: 'rot', for: 'dlg-c' + i, text: c.rot }),
-      c.tipo === 'text'
-        ? h('input', {
-          id: 'dlg-c' + i, class: 'campo', type: 'text', autocomplete: 'off', maxlength: '60', autocapitalize: 'words', spellcheck: 'false',
-          enterkeyhint: i === campos.length - 1 ? 'go' : 'next', 'aria-describedby': 'dlg-erro', value: c.valor || '',
-        })
-        : h('div', { class: 'campo-senha' }, [h('input', {
-          id: 'dlg-c' + i, type: 'password', autocomplete: c.auto || 'off', maxlength: '200', autocapitalize: 'off', autocorrect: 'off',
-          spellcheck: 'false', enterkeyhint: i === campos.length - 1 ? 'go' : 'next', 'aria-describedby': 'dlg-erro',
-        })]),
-    ])));
+    $('dlg-campos').replaceChildren(...campos.map((c, i) => campoDlg(c, i, i === campos.length - 1)));
     tx($('dlg-erro'), '');
     const sim = $('dlg-sim');
     tx($('dlg-sim-txt'), o.sim || 'Confirmar');
@@ -2135,6 +2231,66 @@
     const prim = $('dlg-campos').querySelector('input');
     (prim || $('dlg-nao')).focus();
   }
+  function campoDlg(c, i, ultimo) {
+    const id = 'dlg-c' + i;
+    if (c.tipo === 'escolha') { // poucas opções: botões de rádio no visual do sistema
+      return h('fieldset', { class: 'dlg-campo dlg-escolha', 'data-k': c.k || null }, [
+        h('legend', { class: 'rot', text: c.rot }),
+        h('div', { class: 'escolhas' }, c.opcoes.map((op, j) => {
+          const r = h('input', { type: 'radio', name: id, id: id + '-' + j, value: op.v, 'aria-describedby': 'dlg-erro' });
+          r.checked = op.v === c.valor;
+          return h('label', { class: 'escolha', for: id + '-' + j }, [r, h('span', { text: op.t })]);
+        })),
+      ]);
+    }
+    if (c.tipo === 'text') {
+      const e = h('input', {
+        id, class: 'campo', type: 'text', autocomplete: 'off', maxlength: String(c.max || 60), autocapitalize: c.cap || 'words', spellcheck: 'false',
+        inputmode: c.modo || null, placeholder: c.dica || null, 'data-mascara': c.mascara || null,
+        enterkeyhint: ultimo ? 'go' : 'next', 'aria-describedby': 'dlg-erro',
+      });
+      e.value = c.valor || '';
+      return h('div', { class: 'dlg-campo', 'data-k': c.k || null }, [h('label', { class: 'rot', for: id, text: c.rot }), e]);
+    }
+    return h('div', { class: 'dlg-campo', 'data-k': c.k || null }, [
+      h('label', { class: 'rot', for: id, text: c.rot }),
+      h('div', { class: 'campo-senha' }, [h('input', {
+        id, type: 'password', autocomplete: c.auto || 'off', maxlength: '200', autocapitalize: 'off', autocorrect: 'off',
+        spellcheck: 'false', enterkeyhint: ultimo ? 'go' : 'next', 'aria-describedby': 'dlg-erro',
+      })]),
+    ]);
+  }
+  // valor de cada campo, na ordem (a escolha marcada, ou o texto)
+  function valoresDlg() {
+    return Array.from($('dlg-campos').children).map(div => {
+      if (div.classList.contains('dlg-escolha')) { const r = div.querySelector('input:checked'); return r ? r.value : ''; }
+      const i = div.querySelector('input');
+      return i ? i.value.normalize('NFC').trim() : '';
+    });
+  }
+  function focarCampoDlg(k) {
+    const div = k && $('dlg-campos').querySelector('[data-k="' + CSS.escape(k) + '"]');
+    const i = div && (div.querySelector('input:checked') || div.querySelector('input'));
+    if (i) i.focus();
+    return !!i;
+  }
+  // WhatsApp e data ganham a pontuação enquanto a pessoa digita (só digitando no fim, para o cursor não pular)
+  function mascarar(el, tipo) {
+    if (/^delete/.test(tipo || '') || el.selectionStart !== el.value.length) return;
+    let d = el.value.replace(/\D/g, '');
+    let v;
+    if (el.dataset.mascara === 'data') {
+      d = d.slice(0, 8);
+      v = d.length > 4 ? d.slice(0, 2) + '/' + d.slice(2, 4) + '/' + d.slice(4) : d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d;
+    } else {
+      if (d.length > 11 && d.indexOf('55') === 0) d = d.slice(2);
+      d = d.slice(0, 11);
+      v = !d ? '' : d.length <= 2 ? '(' + d : d.length <= 6 ? '(' + d.slice(0, 2) + ') ' + d.slice(2)
+        : d.length <= 10 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6) : '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+    }
+    if (v !== el.value) el.value = v;
+  }
+
   function fecharDialogo() {
     const d = $('dlg');
     if (!d) return;
@@ -2156,6 +2312,10 @@
       fecharDialogo();
       mostrarSenha(false);
     });
+    $('dlg-campos').addEventListener('input', e => {
+      if (e.target.dataset && e.target.dataset.mascara) mascarar(e.target, e.inputType);
+      tx($('dlg-erro'), '');
+    });
     d.addEventListener('cancel', e => { e.preventDefault(); if (!$('dlg-sim').disabled) fecharDialogo(); });
     d.addEventListener('click', e => { if (e.target === d && !$('dlg-sim').disabled) fecharDialogo(); });
     $('dlg-form').addEventListener('submit', async e => {
@@ -2163,25 +2323,27 @@
       const o = dlgAtual;
       const sim = $('dlg-sim');
       if (!o || sim.disabled) return;
-      const v = Array.from($('dlg-campos').querySelectorAll('input')).map(i => i.value.normalize('NFC').trim());
-      const msg = o.validar ? o.validar(v) : '';
-      if (msg) { tx($('dlg-erro'), msg); return; }
+      const v = valoresDlg();
+      const ruim = o.validar ? o.validar(v) : '';
+      const [msg, k] = Array.isArray(ruim) ? ruim : [ruim, ''];
+      if (msg) { tx($('dlg-erro'), msg); focarCampoDlg(k); return; }
       sim.disabled = true;
       tx($('dlg-erro'), '');
       tx($('dlg-sim-txt'), 'Aguarde…');
       const entradas = Array.from($('dlg-campos').querySelectorAll('input'));
-      entradas.forEach(i => { i.readOnly = true; });
+      entradas.forEach(i => { if (i.type === 'radio') i.disabled = true; else i.readOnly = true; });
       let r;
       try { r = await o.acao(v); } catch (err) { r = err.sessao ? null : { ok: false, msg: 'Sem conexão. Confira a internet e tente de novo.' }; }
       if (dlgAtual !== o) return;
       if (!r) { fecharDialogo(); return; }
       if (r.ok) { const feito = o.feito; o.volta = ''; fecharDialogo(); if (feito) feito(r); return; }
       sim.disabled = false;
-      entradas.forEach(i => { i.readOnly = false; });
+      entradas.forEach(i => { if (i.type === 'radio') i.disabled = false; else i.readOnly = false; });
       tx($('dlg-sim-txt'), o.sim || 'Confirmar');
       tx($('dlg-erro'), msgDe(r, 'Não deu certo. Tente de novo.'));
       const c = $('dlg-campos').querySelector('input[type="password"]');
-      if (c && (r.erro === 'dev' || r.erro === 'bloqueado' || r.erro === 'senha')) { c.value = ''; c.focus(); }
+      if (c && (r.erro === 'bloqueado' || r.erro === 'senha')) { c.value = ''; c.focus(); }
+      else if (typeof r.campo === 'string' && focarCampoDlg(r.campo)) { /* foco no campo do erro */ }
       else if (r.erro === 'nome' && $('dlg-c0')) $('dlg-c0').focus();
     });
   }
@@ -2351,6 +2513,8 @@
       if (acao === 'fechar') { pedirFechar(); return; }
       if (!p) return;
       if (acao === 'assumir') { salvar(p, 'atendente', S.eu, false, 'Agora você atende ' + primeiroNome(p.nome)); return; }
+      if (acao === 'editar') { editarDados(p); return; }
+      if (acao === 'apagar') { if (S.admin) apagarFicha(p); return; }
       if (acao === 'whats') {
         if (p.boas !== 'Sim') {
           const id = p.id;

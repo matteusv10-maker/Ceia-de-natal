@@ -435,6 +435,14 @@ body.travado{overflow:hidden}
 .pessoa-data{margin:14px 0 0;font-size:var(--fs-sub);color:var(--txt-2)}
 .pessoa-nasc{margin:4px 0 0;font-size:var(--fs-sub);color:var(--txt-2)}
 .pessoa-fone{margin:4px 0 0;font-size:var(--fs-sub);color:var(--txt-3);font-variant-numeric:tabular-nums}
+/* editar dados: junto dos dados que corrige; apagar fica no fim da ficha, em vermelho */
+.pessoa-editado{margin:6px 0 0;font-size:var(--fs-nota);color:var(--txt-3)}
+.btn-editar{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;margin-top:14px;padding:0 18px;border:1px solid var(--vidro-borda);
+  border-radius:999px;background:var(--campo);color:var(--accent-txt);font-size:var(--fs-sub);font-weight:600;cursor:pointer;transition:background .2s}
+.btn-editar .ic{width:18px;height:18px}
+.btn-editar:active{background:rgba(255,255,255,.1)}
+.g-apagar{margin-top:28px}
+.acao-linha.perigo{color:var(--no)}
 .pessoa-fora{max-width:320px;margin:10px 0 0;font-size:var(--fs-nota);color:var(--warn);line-height:1.4}
 .l-tag{align-self:flex-start;margin-top:3px;padding:2px 9px;border:1px solid var(--vidro-borda);border-radius:999px;background:var(--campo);font-size:var(--fs-nota);font-weight:600;color:var(--txt-3);line-height:1.35}
 .acoes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:24px}
@@ -974,4 +982,34 @@ html .kcol{box-shadow:inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 1px rgba(25
   .grupo,.g,.acao,.cartao,.seg,.busca,.btn-ic,.voltar{background:#17171b}
   .abas,.menu,.lista-op,.aviso,.knav{background:#1d1d22}
   .ficha-barra::before{background:rgb(var(--borda-rol));-webkit-mask:none;mask:none}
+}
+
+/* ---------- editar dados (escolha da decisão) e lixeira ---------- */
+.dlg-escolha{min-width:0;margin:0;padding:0;border:0}
+.dlg-escolha legend{padding:0}
+.escolhas{display:flex;flex-wrap:wrap;gap:8px}
+.escolha{position:relative;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--vidro-borda);border-radius:999px;
+  background:var(--campo);color:var(--txt-2);font-size:var(--fs-sub);font-weight:600;cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+.escolha input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointer-events:none}
+.escolha:has(input:checked){background:var(--accent-tint);border-color:var(--accent-borda);color:#fff}
+.escolha:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.escolha:has(input:disabled){cursor:default;opacity:.7}
+.eq-lx .celula{min-height:64px}
+.eq-restaurar{display:inline-flex;align-items:center;gap:6px;flex:none;margin-top:0;padding:0 14px}
+.eq-restaurar .ic{width:16px;height:16px}
+.eq-restaurar:disabled{cursor:default;opacity:.6}
+@media (hover:hover){
+  .btn-editar:hover,.escolha:hover{background:rgba(255,255,255,.08)}
+  .escolha:has(input:checked):hover{background:var(--accent-tint)}
+}
+@media (min-width:1024px){
+  .btn-editar{min-height:28px;gap:6px;margin-top:10px;padding:0 10px;border-radius:7px;font-size:var(--fs-corpo);font-weight:500}
+  .btn-editar .ic{width:14px;height:14px}
+  .pessoa-editado{margin-top:4px}
+  .g-apagar{margin-top:20px}
+  .escolhas{gap:6px}
+  .escolha{min-height:28px;padding:0 10px;border-radius:7px;font-size:var(--fs-corpo);font-weight:500}
+  .eq-lx .celula{min-height:44px}
+  .eq-restaurar{min-height:28px;gap:5px;padding:0 10px}
+  .eq-restaurar .ic{width:14px;height:14px}
 }
