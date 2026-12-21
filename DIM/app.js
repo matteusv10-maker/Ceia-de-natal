@@ -24,6 +24,7 @@
   const OBS_MAX = 1000;
   const NINGUEM = '\u0000ninguem';
   const SEM_DEP = '\u0000sem';
+  const MEMBRO = 'Membro AD Brás';
   // de onde a pessoa veio; por enquanto todas chegam pela página de decisões do Janeiro Profético
   const ORIGEM_PADRAO = 'Janeiro Profético 2027';
   const LARGO = window.matchMedia('(min-width:1024px)');
@@ -331,6 +332,7 @@
       S.eu = r.eu.nome;
       S.usuario = typeof r.eu.usuario === 'string' ? r.eu.usuario : '';
       S.admin = r.eu.admin === true;
+      S.desde = Number(r.eu.desde) > 1.7e12 ? Number(r.eu.desde) : 0; // conta sem data certa: não mostra
     }
     if (!S.admin && S.aba === 'painel') S.aba = 'pessoas';
     S.ultima = Date.now();
@@ -734,10 +736,13 @@
     }
     if (q.tipo === 'depto') {
       const g = h('div', { class: 'deps-ops', role: 'group', 'aria-labelledby': rot });
-      S.deps.forEach((d, i) => g.append(h('button', {
-        type: 'button', class: 'dep-op', 'aria-pressed': String(p.depto === d),
-        'data-campo': 'depto', 'data-valor': d, 'data-foco': onde + '-dep-' + i, text: d,
-      })));
+      // "Membro AD Brás" é a resposta de quem não vai para nenhum departamento: fica por último, na largura toda
+      const membro = d => d === MEMBRO;
+      const ordem = S.deps.map((d, i) => [d, i]).sort((x, y) => (membro(x[0]) ? 1 : 0) - (membro(y[0]) ? 1 : 0));
+      ordem.forEach(([d, i]) => g.append(h('button', {
+        type: 'button', class: 'dep-op' + (membro(d) ? ' dep-membro' : ''), 'aria-pressed': String(p.depto === d),
+        'data-campo': 'depto', 'data-valor': d, 'data-foco': onde + '-dep-' + i,
+      }, membro(d) ? [h('span', { text: d }), h('small', { text: 'Não vai para um departamento, só quer congregar na sede' })] : d)));
       // valor escrito direto na planilha, fora da lista: aparece, mas não se escolhe por aqui
       if (p.depto && S.deps.indexOf(p.depto) < 0) g.append(h('span', { class: 'dep-op fora', 'aria-pressed': 'true', text: p.depto }));
       return g;
@@ -1058,6 +1063,7 @@
     const m = $('menu-eu');
     m.replaceChildren(
       h('p', { class: 'menu-quem' }, ['Você é', h('b', { text: S.eu || 'Equipe do DIM' }), S.usuario ? h('span', { class: 'menu-usuario', text: S.usuario + (S.admin ? ' · admin' : '') }) : null]),
+      h('button', { type: 'button', 'data-menu': 'perfil' }, [icone('circle-user'), 'Meu perfil']),
       h('a', { href: '/DIM-Instrucoes/' }, [icone('list-checks'), 'Como usar o sistema']),
       h('button', { type: 'button', 'data-menu': 'senha' }, [icone('key-round'), 'Trocar minha senha']),
       h('button', { type: 'button', 'data-menu': 'sair', class: 'perigo' }, [icone('log-out'), 'Sair deste aparelho']));
@@ -1075,6 +1081,51 @@
     m.hidden = true;
     $('btn-eu').setAttribute('aria-expanded', 'false');
   }
+  // Meu perfil: os dados da própria pessoa e a troca do nome, confirmada com a senha dela
+  function abrirPerfil(volta) {
+    const meus = S.pessoas.filter(p => p.atendente === S.eu);
+    const agora = meus.filter(p => !concluida(p)).length;
+    const feitos = meus.length - agora;
+    const dado = (rot, v) => h('div', { class: 'perfil-dado' }, [h('dt', { text: rot }), h('dd', { text: v })]);
+    const topo = h('div', { class: 'perfil' }, [
+      h('div', { class: 'perfil-quem' }, [
+        h('span', { class: 'av av-perfil', 'aria-hidden': 'true', text: iniciais(S.eu) }),
+        h('div', { class: 'perfil-nome' }, [
+          h('p', { class: 'perfil-n', text: S.eu }),
+          h('p', { class: 'perfil-papel', text: S.admin ? 'Admin do DIM' : 'Equipe do DIM' }),
+        ]),
+      ]),
+      h('dl', { class: 'perfil-dados' }, [
+        dado('Usuário para entrar', S.usuario),
+        S.desde ? dado('Na equipe desde', dataBr(S.desde)) : null,
+        dado('Atendendo agora', agora === 1 ? '1 pessoa' : fmt(agora) + ' pessoas'),
+        dado('Já atendeu', feitos === 1 ? '1 pessoa' : fmt(feitos) + ' pessoas'),
+      ]),
+      h('button', { type: 'button', class: 'perfil-senha', 'data-perfil': 'senha' }, [icone('key-round'), h('span', { text: 'Trocar minha senha' }), icone('chevron-right', 'chev')]),
+    ]);
+    dialogo({
+      tit: 'Meu perfil', topo, nao: 'Fechar',
+      txt: 'Escreva o nome novo e confirme com a sua senha. O usuário de entrar não muda.',
+      sim: 'Salvar o nome', volta,
+      campos: [{ rot: 'Seu nome e sobrenome', tipo: 'text', valor: S.eu }, { rot: 'Sua senha, para confirmar', auto: 'current-password' }],
+      validar: v => {
+        const n = limpar(v[0], 60);
+        if (n.split(' ').filter(Boolean).length < 2 || !/\p{L}/u.test(n)) return 'Escreva o seu nome e sobrenome.';
+        if (n === S.eu) return 'O nome continua o mesmo. Escreva o nome novo.';
+        if (!v[1]) return 'Digite a sua senha para confirmar.';
+        return '';
+      },
+      acao: v => api({ acao: 'meuNome', token: S.token, nome: limpar(v[0], 60), senha: v[1] }),
+      feito: r => {
+        if (r.eu && typeof r.eu.nome === 'string' && r.eu.nome) S.eu = r.eu.nome;
+        atualizarEu();
+        aviso('Nome trocado');
+        focarDepois(volta);
+        recarregar(false);
+      },
+    });
+  }
+
   function sair() {
     esquecerSessao();
     S.token = '';
@@ -1678,14 +1729,16 @@
 
   function acoesDe(m, eu) {
     const box = h('div', { class: 'eq-acoes', id: 'eq-ac-' + m.usuario });
-    if (eu) {
-      box.append(h('p', { class: 'eq-nota', text: 'Esta é a sua conta. Para trocar a sua senha, use o menu da sua conta, no alto.' }));
-      return box;
-    }
     const b = (ic, txt, acao, perigo) => h('button', {
       type: 'button', class: 'eq-ac' + (perigo ? ' perigo' : ''), id: 'eq-a-' + acao + '-' + m.usuario, 'data-acao-eq': acao, 'data-usuario': m.usuario,
     }, [icone(ic), h('span', { text: txt })]);
+    if (eu) {
+      box.append(b('circle-user', 'Abrir o meu perfil', 'perfil'));
+      box.append(h('p', { class: 'eq-nota', text: 'Esta é a sua conta. No seu perfil você muda o seu nome, e a senha fica no menu da sua conta, no alto.' }));
+      return box;
+    }
     box.append(...[
+      b('user-pen', 'Mudar o nome', 'nome'),
       b('key-round', m.acesso === 'sem' ? 'Criar senha provisória' : 'Dar uma senha provisória nova', 'senha'),
       b('user-check', m.admin ? 'Deixar de ser admin' : 'Tornar admin', 'admin'),
       m.acesso === 'sem' ? null : b('log-out', 'Tirar o acesso', 'tirar', true),
@@ -1779,6 +1832,8 @@
     const dev = m.admin;
     const comDev = dev ? ' Como ' + nome + ' é admin, digite a senha de desenvolvedor.' : '';
     const volta = 'eq-m-' + usuario;
+    if (acao === 'nome') { mudarNome(m, volta); return; }
+    if (acao === 'perfil') { abrirPerfil('eq-a-perfil-' + usuario); return; }
     let o = null;
     if (acao === 'senha' && m.acesso === 'sem' && !dev) {
       try {
@@ -1816,6 +1871,34 @@
         if (o.ok) aviso(o.ok);
         focarDepois(o.foco || (o.fecha ? 'eq-add' : volta));
         if (o.fecha) recarregar(false);
+      },
+    });
+  }
+
+  // o nome que aparece no sistema muda; o usuário de entrar continua o mesmo
+  function mudarNome(m, volta) {
+    const eu = m.usuario === S.usuario;
+    const dev = m.admin;
+    const campos = [{ rot: 'Nome e sobrenome', tipo: 'text', valor: m.nome }];
+    if (dev) campos.push({ rot: 'Senha de desenvolvedor' });
+    dialogo({
+      tit: eu ? 'Mudar o seu nome' : 'Mudar o nome de ' + primeiroNome(m.nome),
+      txt: 'O nome novo aparece em todo o sistema, inclusive nas fichas que ' + (eu ? 'você atende' : 'a pessoa atende') +
+        '. Para entrar, o usuário continua ' + m.usuario + '.' + (dev ? (eu ? ' Como você é admin' : ' Como é admin') + ', digite a senha de desenvolvedor.' : ''),
+      sim: 'Salvar o nome', volta, campos,
+      validar: v => {
+        const n = limpar(v[0], 60);
+        if (n.split(' ').filter(Boolean).length < 2 || !/\p{L}/u.test(n)) return 'Escreva o nome e o sobrenome.';
+        if (n === m.nome) return 'O nome continua o mesmo. Escreva o nome novo.';
+        if (dev && !v[1]) return 'Digite a senha de desenvolvedor.';
+        return '';
+      },
+      acao: v => acaoEquipe(Object.assign({ acao: 'equipeNome', usuario: m.usuario, nome: limpar(v[0], 60) }, dev ? { dev: v[1] } : {})),
+      feito: () => {
+        renderEquipe();
+        aviso('Nome trocado');
+        focarDepois(volta);
+        recarregar(false);
       },
     });
   }
@@ -1885,6 +1968,136 @@
     });
   }
 
+  /* ---------------- listas de escolha no estilo do sistema ---------------- */
+  // No computador (mouse), um <select> abre esta lista em vez da lista do Windows. No celular fica a do
+  // próprio aparelho (no iPhone, a roleta). O <select> continua guardando o valor e avisando a mudança.
+  const LISTA = { sel: null, el: null, itens: [], ativo: -1, busca: '', buscaAte: 0 };
+  const listaPropria = () => window.matchMedia('(pointer: fine)').matches;
+  const separaAntes = v => v === NINGUEM || v === SEM_DEP || v === 'datas';
+
+  function abrirLista(sel) {
+    fecharLista(false);
+    const el = h('div', { class: 'lista-op', id: 'lista-op', role: 'listbox', tabindex: '-1', 'aria-label': sel.getAttribute('aria-label') || '' });
+    const itens = [];
+    const ops = Array.from(sel.options);
+    ops.forEach((o, i) => {
+      if (o.disabled) { if (o.text) el.append(h('p', { class: 'lista-cab', 'aria-hidden': 'true', text: o.text })); return; }
+      const primeiroTudo = i === 1 && ops[0].value === '' && !ops[0].disabled;
+      if (itens.length && (separaAntes(o.value) || primeiroTudo)) el.append(h('div', { class: 'lista-sep', role: 'separator' }));
+      const it = h('div', { class: 'lista-item', role: 'option', id: 'lista-op-' + itens.length, 'aria-selected': String(o.selected) },
+        [icone('check', 'lista-ok'), h('span', { class: 'lista-txt', text: o.text })]);
+      it.dataset.v = o.value;
+      it.dataset.n = String(itens.length);
+      itens.push(it);
+      el.append(it);
+    });
+    if (!itens.length) return;
+    document.body.append(el);
+    // embaixo do campo; se não couber, em cima; nunca sai da tela
+    const r = (sel.closest('.filtro, .trocar') || sel).getBoundingClientRect();
+    const m = 8;
+    el.style.minWidth = Math.max(r.width, 180) + 'px';
+    const alto = el.scrollHeight;
+    const embaixo = window.innerHeight - r.bottom - 4 - m;
+    const emCima = r.top - 4 - m;
+    if (alto > embaixo && emCima > embaixo) {
+      const hMax = Math.min(alto, emCima);
+      el.style.maxHeight = hMax + 'px';
+      el.style.top = (r.top - 4 - hMax) + 'px';
+    } else {
+      el.style.maxHeight = Math.max(120, embaixo) + 'px';
+      el.style.top = (r.bottom + 4) + 'px';
+    }
+    el.style.left = Math.max(m, Math.min(r.left, window.innerWidth - el.offsetWidth - m)) + 'px';
+    sel.setAttribute('aria-expanded', 'true');
+    LISTA.sel = sel;
+    LISTA.el = el;
+    LISTA.itens = itens;
+    const atual = itens.findIndex(x => x.getAttribute('aria-selected') === 'true');
+    marcarOp(atual >= 0 ? atual : 0);
+    el.addEventListener('mousemove', e => { const it = e.target.closest('.lista-item'); if (it && Number(it.dataset.n) !== LISTA.ativo) marcarOp(Number(it.dataset.n)); });
+    el.addEventListener('click', e => { const it = e.target.closest('.lista-item'); if (it) escolherOp(Number(it.dataset.n)); });
+    el.addEventListener('keydown', teclaLista);
+    el.focus({ preventScroll: true });
+    requestAnimationFrame(() => el.classList.add('aberta'));
+  }
+  function marcarOp(i) {
+    const L = LISTA;
+    if (!L.el || !L.itens.length) return;
+    i = Math.max(0, Math.min(L.itens.length - 1, i));
+    if (L.itens[L.ativo]) L.itens[L.ativo].classList.remove('ativa');
+    L.ativo = i;
+    L.itens[i].classList.add('ativa');
+    L.el.setAttribute('aria-activedescendant', L.itens[i].id);
+    L.itens[i].scrollIntoView({ block: 'nearest' });
+  }
+  function escolherOp(i) {
+    const it = LISTA.itens[i];
+    let sel = LISTA.sel;
+    if (!it || !sel) return;
+    const v = it.dataset.v;
+    // a tela pode ter sido desenhada de novo com a lista aberta: acha o campo atual
+    if (!sel.isConnected) sel = (sel.id && $(sel.id)) || (sel.dataset.acao && document.querySelector('select[data-acao="' + sel.dataset.acao + '"]'));
+    fecharLista(true);
+    if (!sel || sel.value === v) return;
+    sel.value = v;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function fecharLista(voltar) {
+    const L = LISTA;
+    if (!L.el) return;
+    const sel = L.sel;
+    if (sel) sel.removeAttribute('aria-expanded');
+    L.el.remove();
+    L.el = null;
+    L.sel = null;
+    L.itens = [];
+    L.ativo = -1;
+    if (voltar && sel && sel.isConnected) sel.focus({ preventScroll: true });
+  }
+  function teclaLista(e) {
+    const L = LISTA;
+    const k = e.key;
+    if (k === 'ArrowDown') marcarOp(L.ativo + 1);
+    else if (k === 'ArrowUp') marcarOp(L.ativo - 1);
+    else if (k === 'Home' || k === 'PageUp') marcarOp(0);
+    else if (k === 'End' || k === 'PageDown') marcarOp(L.itens.length - 1);
+    else if (k === 'Enter' || k === ' ') escolherOp(L.ativo);
+    else if (k === 'Escape' || k === 'Tab') fecharLista(true);
+    else if (k.length === 1 && /\S/.test(k)) {
+      // digitar as primeiras letras pula para a opção
+      const agora = Date.now();
+      L.busca = (agora < L.buscaAte ? L.busca : '') + k.toLowerCase();
+      L.buscaAte = agora + 700;
+      const tira = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const b = tira(L.busca);
+      const i = L.itens.findIndex(x => tira(x.textContent).indexOf(b) === 0);
+      if (i >= 0) marcarOp(i);
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  function ligarListas() {
+    document.addEventListener('mousedown', e => {
+      if (LISTA.el && LISTA.el.contains(e.target)) { e.preventDefault(); return; } // o foco fica na lista
+      const sel = e.target.closest ? e.target.closest('select') : null;
+      const mesma = sel && sel === LISTA.sel;
+      if (LISTA.el) fecharLista(mesma);
+      if (!sel || mesma || sel.disabled || e.button !== 0 || !listaPropria()) { if (mesma) e.preventDefault(); return; }
+      e.preventDefault(); // não abre a lista do Windows
+      sel.focus({ preventScroll: true });
+      abrirLista(sel);
+    }, true);
+    document.addEventListener('keydown', e => {
+      const sel = e.target;
+      if (!(sel instanceof HTMLSelectElement) || LISTA.el || sel.disabled || !listaPropria()) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ' || e.key === 'F4') { e.preventDefault(); abrirLista(sel); }
+    }, true);
+    window.addEventListener('resize', () => fecharLista(false));
+    document.addEventListener('scroll', e => { if (LISTA.el && !LISTA.el.contains(e.target)) fecharLista(false); }, true);
+    window.addEventListener('blur', () => fecharLista(false));
+  }
+
   /* ---------------- janela de confirmação (com senha, quando precisa) ---------------- */
 
   let dlgAtual = null;
@@ -1894,13 +2107,21 @@
     tx($('dlg-tit'), o.tit);
     tx($('dlg-txt'), o.txt || '');
     $('dlg-txt').hidden = !o.txt;
+    $('dlg-topo').replaceChildren(...(o.topo ? [o.topo] : []));
+    $('dlg-topo').hidden = !o.topo;
+    tx($('dlg-nao'), o.nao || 'Cancelar');
     const campos = o.campos || [];
     $('dlg-campos').replaceChildren(...campos.map((c, i) => h('div', { class: 'dlg-campo' }, [
       h('label', { class: 'rot', for: 'dlg-c' + i, text: c.rot }),
-      h('div', { class: 'campo-senha' }, [h('input', {
-        id: 'dlg-c' + i, type: 'password', autocomplete: c.auto || 'off', maxlength: '200', autocapitalize: 'off', autocorrect: 'off',
-        spellcheck: 'false', enterkeyhint: i === campos.length - 1 ? 'go' : 'next', 'aria-describedby': 'dlg-erro',
-      })]),
+      c.tipo === 'text'
+        ? h('input', {
+          id: 'dlg-c' + i, class: 'campo', type: 'text', autocomplete: 'off', maxlength: '60', autocapitalize: 'words', spellcheck: 'false',
+          enterkeyhint: i === campos.length - 1 ? 'go' : 'next', 'aria-describedby': 'dlg-erro', value: c.valor || '',
+        })
+        : h('div', { class: 'campo-senha' }, [h('input', {
+          id: 'dlg-c' + i, type: 'password', autocomplete: c.auto || 'off', maxlength: '200', autocapitalize: 'off', autocorrect: 'off',
+          spellcheck: 'false', enterkeyhint: i === campos.length - 1 ? 'go' : 'next', 'aria-describedby': 'dlg-erro',
+        })]),
     ])));
     tx($('dlg-erro'), '');
     const sim = $('dlg-sim');
@@ -1916,6 +2137,7 @@
     const d = $('dlg');
     if (!d) return;
     $('dlg-campos').replaceChildren(); // as senhas digitadas somem junto
+    $('dlg-topo').replaceChildren();
     tx($('dlg-erro'), '');
     if (d.open) d.close();
     const o = dlgAtual;
@@ -1925,6 +2147,13 @@
   function ligarDialogo() {
     const d = $('dlg');
     $('dlg-nao').addEventListener('click', fecharDialogo);
+    $('dlg-topo').addEventListener('click', e => {
+      const b = e.target.closest('[data-perfil="senha"]');
+      if (!b || $('dlg-sim').disabled) return;
+      if (dlgAtual) dlgAtual.volta = '';
+      fecharDialogo();
+      mostrarSenha(false);
+    });
     d.addEventListener('cancel', e => { e.preventDefault(); if (!$('dlg-sim').disabled) fecharDialogo(); });
     d.addEventListener('click', e => { if (e.target === d && !$('dlg-sim').disabled) fecharDialogo(); });
     $('dlg-form').addEventListener('submit', async e => {
@@ -1949,8 +2178,9 @@
       entradas.forEach(i => { i.readOnly = false; });
       tx($('dlg-sim-txt'), o.sim || 'Confirmar');
       tx($('dlg-erro'), msgDe(r, 'Não deu certo. Tente de novo.'));
-      const c = $('dlg-campos').querySelector('input');
-      if (c && (r.erro === 'dev' || r.erro === 'bloqueado')) { c.value = ''; c.focus(); }
+      const c = $('dlg-campos').querySelector('input[type="password"]');
+      if (c && (r.erro === 'dev' || r.erro === 'bloqueado' || r.erro === 'senha')) { c.value = ''; c.focus(); }
+      else if (r.erro === 'nome' && $('dlg-c0')) $('dlg-c0').focus();
     });
   }
 
@@ -2076,6 +2306,7 @@
       if (!b) return;
       fecharMenu();
       if (b.dataset.menu === 'senha') mostrarSenha(false);
+      if (b.dataset.menu === 'perfil') abrirPerfil('btn-eu');
       if (b.dataset.menu === 'sair') sair();
     });
     document.addEventListener('click', e => {
@@ -2199,6 +2430,7 @@
     ligar();
     ligarEquipe();
     ligarDialogo();
+    ligarListas();
     S.token = lerSessao();
     if (S.token) primeiraCarga(); else mostrarEntrar();
   }
