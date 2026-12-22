@@ -20,11 +20,29 @@
   const SIM_NAO = ['Sim', 'Não'];
   const DECISOES = ['Aceitei a Jesus', 'Me reconciliei', 'Quero ser membro'];
   const DECISAO_CURTA = { 'Aceitei a Jesus': 'Aceitou Jesus', 'Me reconciliei': 'Reconciliou', 'Quero ser membro': 'Quer ser membro' };
-  const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'depto', 'resp', 'motivo', 'atendente', 'atualizado', 'nasc', 'obs', 'editado'];
+  const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'depto', 'resp', 'opiniao', 'motivo', 'mora', 'igreja', 'atendente', 'atualizado', 'nasc', 'obs', 'editado'];
   const OBS_MAX = 1000;
   const NINGUEM = '\u0000ninguem';
   const SEM_DEP = '\u0000sem';
   const MEMBRO = 'Membro AD Brás';
+  // quem da equipe atende cada pessoa (Comigo, Sem atendente, passar o atendimento, números por pessoa da equipe):
+  // oculto por enquanto; com true, tudo volta a aparecer. Nada foi apagado no servidor
+  const ATENDIMENTO = false;
+  // boas-vindas: o texto oficial de cada lista, no masculino e no feminino. É a única etapa com mensagem pronta,
+  // e quem envia não se identifica
+  const BOAS_VINDAS = [{
+    lista: /^janeiro prof[eé]tico/i,
+    texto: f => [
+      'Seja bem-vind' + (f ? 'a' : 'o') + ' ao Janeiro Profético!',
+      (f ? 'Querida irmã' : 'Querido irmão') + '\nA paz do Senhor!',
+      'É uma grande alegria recebê-l' + (f ? 'a' : 'o') + ' em nossa casa, ADBrás. Sua presença enche o nosso coração de gratidão.',
+      'O Janeiro Profético será um tempo especial de fé, oração e consagração para um ano de bênçãos e vitórias sob a proteção do Senhor Jesus.\n' +
+        'Que o Senhor abençoe a sua vida, a sua família e a sua casa.\nViva e desfrute conosco cada momento deste propósito.',
+      'Com carinho e em Cristo,',
+      'Bispo Samuel Ferreira',
+      '*Rompendo limites, conquistando promessas.*\n*Josué 1:3*',
+    ].join('\n\n'),
+  }];
   // de onde a pessoa veio; por enquanto todas chegam pela página de decisões do Janeiro Profético
   const ORIGEM_PADRAO = 'Janeiro Profético 2027';
   const LARGO = window.matchMedia('(min-width:1024px)');
@@ -44,8 +62,11 @@
     { k: 'resposta', curto: 'Obteve resposta', q: 'A pessoa respondeu a mensagem?', tipo: 'simnao' },
     { k: 'fica', curto: 'Ficará na AD Brás', q: 'A pessoa vai ficar na AD Brás?', tipo: 'simnao' },
     { k: 'depto', curto: 'Departamento', q: 'Qual o departamento de interesse?', tipo: 'depto', se: p => p.fica === 'Sim' },
-    { k: 'resp', curto: 'Quem recebeu no departamento', q: 'Quem é o responsável no departamento?', tipo: 'texto', max: 80, dica: 'Nome de quem recebeu o contato', se: p => p.fica === 'Sim' },
-    { k: 'motivo', curto: 'Motivo', q: 'Se não vai ficar, qual o motivo?', tipo: 'texto', max: 300, dica: 'Escreva o motivo', se: p => p.fica === 'Não' },
+    { k: 'resp', curto: 'Quem recebeu no departamento', q: 'Quem é o responsável no departamento?', tipo: 'texto', max: 80, dica: 'Quem recebeu', se: p => p.fica === 'Sim' },
+    { k: 'opiniao', curto: 'O que está achando', q: 'O que está achando do departamento?', tipo: 'texto', max: 500, multi: true, dica: 'Como a pessoa está se sentindo lá', se: p => p.fica === 'Sim' },
+    { k: 'motivo', curto: 'Motivo', q: 'Se não vai ficar, qual o motivo?', tipo: 'texto', max: 300, multi: true, dica: 'Escreva o motivo', se: p => p.fica === 'Não' },
+    { k: 'mora', curto: 'Onde mora', q: 'Onde a pessoa mora?', tipo: 'texto', max: 120, dica: 'Bairro e cidade', se: p => p.fica === 'Não' },
+    { k: 'igreja', curto: 'Igreja para onde vai', q: 'Para qual igreja a pessoa vai?', tipo: 'texto', max: 120, dica: 'Igreja e bairro', se: p => p.fica === 'Não' },
   ];
 
   const PAINEL_PADRAO = { periodo: 'tudo', de: '', ate: '', pessoa: '', dep: '' };
@@ -55,7 +76,7 @@
     eqAdminNovo: false, eqEnviando: false, acessoNovo: null,
     aba: 'pessoas', filtro: 'todos', busca: '', painel: Object.assign({}, PAINEL_PADRAO),
     aberta: '', editando: '', carregando: false, pendentes: 0, salvando: {},
-    fila: Promise.resolve(), recarregarDepois: false, rolagem: {},
+    fila: Promise.resolve(), recarregarDepois: false, rolagem: {}, integrados: {},
   };
   const $ = id => document.getElementById(id);
 
@@ -266,8 +287,8 @@
   }
   // a próxima pergunta sem resposta ('' = jornada concluída)
   function falta(p) {
-    if (p.fica === 'Não') return p.motivo ? '' : 'motivo';
-    if (p.fica === 'Sim') return !p.depto ? 'depto' : !p.resp ? 'resp' : '';
+    if (p.fica === 'Não') return !p.motivo ? 'motivo' : !p.mora ? 'mora' : !p.igreja ? 'igreja' : '';
+    if (p.fica === 'Sim') return !p.depto ? 'depto' : !p.resp ? 'resp' : !p.opiniao ? 'opiniao' : '';
     if (p.resposta === 'Sim') return 'fica';
     if (p.boas === 'Sim') return 'resposta';
     return 'boas';
@@ -279,8 +300,11 @@
       case 'fica': return 'Perguntar se vai ficar';
       case 'depto': return 'Escolher o departamento';
       case 'resp': return 'Anotar quem recebeu';
+      case 'opiniao': return 'Conferir integração';
       case 'motivo': return 'Anotar o motivo';
-      default: return p.fica === 'Não' ? 'Não vai ficar' : 'Em ' + p.depto;
+      case 'mora': return 'Anotar onde mora';
+      case 'igreja': return 'Anotar para qual igreja vai';
+      default: return p.fica === 'Não' ? 'Não vai ficar' : 'Integrado em ' + p.depto;
     }
   }
   const concluida = p => falta(p) === '';
@@ -295,7 +319,7 @@
   }
   function rotuloAcessivel(p) {
     return [p.nome, textoDias(p), concluida(p) ? proximoTexto(p) : 'próximo passo: ' + proximoTexto(p),
-      p.atendente ? 'atendimento com ' + p.atendente : 'sem ninguém atendendo'].filter(Boolean).join(', ');
+      !ATENDIMENTO ? '' : p.atendente ? 'atendimento com ' + p.atendente : 'sem ninguém atendendo'].filter(Boolean).join(', ');
   }
 
   /* ---------------- dados ---------------- */
@@ -541,7 +565,7 @@
     const q = semAcento(S.busca.trim());
     const qd = digitos(S.busca);
     return S.pessoas.filter(p => {
-      const f = filtro || S.filtro;
+      const f = ATENDIMENTO ? filtro || S.filtro : 'todos';
       if (f === 'meus' && (!S.eu || p.atendente !== S.eu)) return false;
       if (f === 'livres' && (p.atendente || concluida(p))) return false;
       if (q) {
@@ -569,6 +593,8 @@
     posicionarLente();
     tx($('titulo'), S.aba === 'pessoas' ? 'Pessoas' : S.aba === 'deps' ? 'Departamentos' : 'Painel');
     $('ferramentas').hidden = S.aba !== 'pessoas';
+    $('filtro-atend').hidden = !ATENDIMENTO;
+    $('filtro-pessoa').hidden = !ATENDIMENTO;
     $('painel-modo').hidden = S.aba !== 'painel';
     $('filtros').hidden = S.aba !== 'painel' || S.modo === 'equipe';
     S.variasFontes = new Set(S.pessoas.map(p => p.etiqueta)).size > 1;
@@ -582,9 +608,9 @@
   }
 
   // cartão do kanban: nome, próximo passo, decisão e planilha; embaixo, há quanto tempo e quem atende
-  function cartao(p, sub, subClasse) {
+  function cartao(p, sub, subClasse, status) {
     const minha = !!S.eu && p.atendente === S.eu;
-    const quem = p.atendente
+    const quem = !ATENDIMENTO ? null : p.atendente
       ? h('span', { class: 'kc-quem' + (minha ? ' minha' : ''), title: p.atendente }, [
         h('span', { class: 'av av-mini' + (minha ? ' av-eu' : ''), 'aria-hidden': 'true', text: iniciais(p.atendente) }),
         h('span', { text: minha ? 'Você' : curto(p.atendente) })])
@@ -594,6 +620,7 @@
       h('span', { class: 'kc-nome', text: p.nome }),
       h('span', { class: 'kc-sub' + (subClasse ? ' ' + subClasse : ''), text: sub }),
       h('span', { class: 'kc-tags' }, [
+        status || null,
         tagDecisao(p.decisao),
         S.variasFontes ? h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta }) : null,
       ]),
@@ -605,14 +632,21 @@
   }
 
   // uma coluna do kanban
-  function coluna(k, nome, ic, cartoes, vazia) {
+  // fim: o que vai depois dos cartões (a lista de integrados); total: quantas pessoas a coluna tem ao todo
+  function coluna(k, nome, ic, cartoes, vazia, fim, total) {
+    const n = total == null ? cartoes.length : total;
     return h('section', { class: 'kcol kcol-' + k, 'aria-labelledby': 'kcol-' + k }, [
       h('h2', { class: 'kcab', id: 'kcol-' + k }, [
         ic, h('span', { class: 'kcab-nome', text: nome }),
-        h('span', { class: 'kcab-n', text: String(cartoes.length), 'aria-label': plural(cartoes.length, 'pessoa', 'pessoas') }),
+        h('span', { class: 'kcab-n', text: String(n), 'aria-label': plural(n, 'pessoa', 'pessoas') }),
       ]),
-      h('div', { class: 'kcorpo' }, cartoes.length ? cartoes : h('p', { class: 'kcol-vazia', text: vazia })),
+      h('div', { class: 'kcorpo' }, [].concat(cartoes.length ? cartoes : h('p', { class: 'kcol-vazia', text: vazia }), fim || [])),
     ]);
+  }
+  // tag do andamento no departamento: conferir a integração ou já integrado
+  function tagStatus(integrado) {
+    return h('span', { class: 'tag tag-st ' + (integrado ? 'st-integrado' : 'st-conferir') },
+      [icone(integrado ? 'circle-check' : 'circle-dashed'), integrado ? 'Integrado' : 'Conferir integração']);
   }
 
   // No celular o quadro ganha uma barra com setas: passa de uma coluna à outra sem arrastar e mostra
@@ -701,9 +735,15 @@
 
   function renderDeps() {
     const enc = encaminhados();
+    const integrado = p => !!(p.resp && p.opiniao);
     const semResp = enc.filter(p => !p.resp).length;
+    const conferir = enc.filter(p => p.resp && !p.opiniao).length;
+    const prontos = enc.filter(integrado).length;
     tx($('deps-topo'), enc.length
-      ? enc.length + (enc.length === 1 ? ' pessoa encaminhada' : ' pessoas encaminhadas') + (semResp ? ' · ' + semResp + ' sem responsável anotado' : ' · todas com responsável')
+      ? [enc.length + (enc.length === 1 ? ' pessoa encaminhada' : ' pessoas encaminhadas'),
+        semResp ? semResp + ' sem responsável anotado' : '',
+        conferir ? conferir + ' para conferir a integração' : '',
+        prontos ? prontos + (prontos === 1 ? ' integrada' : ' integradas') : ''].filter(Boolean).join(' · ')
       : 'Quem escolher um departamento aparece aqui.');
     const nomes = S.deps.slice();
     enc.forEach(p => { if (nomes.indexOf(p.depto) < 0) nomes.push(p.depto); });
@@ -711,19 +751,47 @@
     const quadro = h('div', { class: 'quadro quadro-deps' });
     nomes.forEach((dep, i) => {
       const doDep = enc.filter(p => p.depto === dep).sort(porNome);
+      const ativos = doDep.filter(p => !integrado(p));
+      const feitos = doDep.filter(integrado);
+      // quem já foi integrado fica numa lista fechada no fim da coluna, para não encher o quadro
+      let fim = null;
+      if (feitos.length) {
+        const aberto = !!S.integrados[dep];
+        const lid = 'kint-' + i;
+        fim = h('div', { class: 'kint' + (aberto ? ' aberto' : '') }, [
+          h('button', { type: 'button', class: 'kint-btn', 'data-integrados': dep, 'aria-expanded': String(aberto), 'aria-controls': lid }, [
+            icone('circle-check'), h('span', { class: 'kint-rot', text: 'Integrados' }),
+            h('span', { class: 'kint-n', text: String(feitos.length) }), icone('chevron-down', 'kint-chev'),
+          ]),
+          h('div', { class: 'kint-lista', id: lid, hidden: !aberto }, feitos.map(p => cartao(p, 'Recebido por ' + p.resp, '', tagStatus(true)))),
+        ]);
+      }
       quadro.append(coluna('d' + i, dep, icone('building-2', 'kcab-ic'),
-        doDep.map(p => p.resp ? cartao(p, 'Recebido por ' + p.resp, '') : cartao(p, 'Falta anotar quem recebeu', 'falta')), 'Ninguém ainda'));
+        ativos.map(p => !p.resp ? cartao(p, 'Falta anotar quem recebeu', 'falta') : cartao(p, 'Recebido por ' + p.resp, '', tagStatus(false))),
+        feitos.length ? 'Todos já integrados' : 'Ninguém ainda', fim, doDep.length));
     });
     montarQuadro($('deps'), quadro, 'deps');
   }
 
   /* ---------------- ficha da pessoa ---------------- */
 
-  function linkWhats(p) {
-    const quem = S.eu ? 'Aqui é ' + S.eu + ', da equipe de integração (DIM) da AD Brás.' : 'Aqui é da equipe de integração (DIM) da AD Brás.';
-    const evento = p.origem ? ' no ' + p.origem.replace(/\s+\d{4}$/, '') : '';
-    const msg = 'Olá, ' + primeiroNome(p.nome) + '! ' + quem + ' Ficamos muito felizes com a sua decisão' + evento + '. Podemos conversar um pouquinho?';
-    return 'https://wa.me/55' + p.fone + '?text=' + encodeURIComponent(msg);
+  // sem texto, a conversa abre em branco: depois das boas-vindas, cada conversa é pessoal
+  function linkWhats(p, texto) {
+    return 'https://wa.me/55' + p.fone + (texto ? '?text=' + encodeURIComponent(texto) : '');
+  }
+  const boasVindasDe = p => BOAS_VINDAS.find(b => b.lista.test(p.origem)) || null;
+  // dois botões, porque o sistema não sabe se é irmão ou irmã e não tenta adivinhar pelo nome
+  function enviarBoas(p) {
+    if (!p.fone) return null;
+    const b = boasVindasDe(p);
+    if (!b) return h('div', { class: 'boas' }, h('p', { class: 'boas-dica', text: 'Esta lista ainda não tem mensagem pronta. O botão WhatsApp abre a conversa em branco.' }));
+    return h('div', { class: 'boas', role: 'group', 'aria-labelledby': 'boas-dica' }, [
+      h('p', { class: 'boas-dica', id: 'boas-dica', text: 'Ainda não? Escolha abaixo e o WhatsApp abre com a mensagem pronta.' }),
+      h('div', { class: 'boas-ops' }, [['Irmão', false], ['Irmã', true]].map(([rot, f]) => h('a', {
+        class: 'boas-op', href: linkWhats(p, b.texto(f)), target: '_blank', rel: 'noopener noreferrer',
+        'data-acao': 'whats', 'data-foco': 'boas-' + (f ? 'a' : 'o'), 'aria-label': 'Enviar as boas-vindas para ' + (f ? 'irmã' : 'irmão'),
+      }, [icone('whatsapp'), h('span', { text: rot })]))),
+    ]);
   }
 
   // controles de uma pergunta; "onde" separa o cartão do próximo passo da linha aberta
@@ -744,12 +812,12 @@
       ordem.forEach(([d, i]) => g.append(h('button', {
         type: 'button', class: 'dep-op' + (membro(d) ? ' dep-membro' : ''), 'aria-pressed': String(p.depto === d),
         'data-campo': 'depto', 'data-valor': d, 'data-foco': onde + '-dep-' + i,
-      }, membro(d) ? [h('span', { text: d }), h('small', { text: 'Não vai para um departamento, só quer congregar na sede' })] : d)));
+      }, membro(d) ? [h('span', { text: d }), h('small', { text: 'Não vai para um departamento, só quer congregar na sede' })] : d.replace('/', '/\u200b')))); // nome com barra pode quebrar depois dela
       // valor escrito direto na planilha, fora da lista: aparece, mas não se escolhe por aqui
       if (p.depto && S.deps.indexOf(p.depto) < 0) g.append(h('span', { class: 'dep-op fora', 'aria-pressed': 'true', text: p.depto }));
       return g;
     }
-    const multi = q.k === 'motivo';
+    const multi = !!q.multi;
     const campo = h(multi ? 'textarea' : 'input', {
       type: multi ? null : 'text', rows: multi ? '2' : null, maxlength: q.max, placeholder: q.dica,
       'data-texto': q.k, 'data-foco': onde + '-txt-' + q.k, 'aria-labelledby': rot,
@@ -808,16 +876,19 @@
         h('p', { class: 'proximo-rot' }, [iconeEtapa(etapa(p)), 'Próximo passo']),
         h('h3', { class: 'proximo-q', id: 'q-prox-' + q.k, text: q.q }),
         prox === 'resposta' && p.resposta === 'Não' ? h('p', { class: 'proximo-dica', text: 'Ainda sem resposta. Vale tentar de novo pelo WhatsApp ou ligar.' }) : null,
-        prox === 'boas' && p.fone ? h('p', { class: 'proximo-dica', text: 'O botão WhatsApp acima já abre a conversa com a mensagem de boas-vindas escrita.' }) : null,
+        prox === 'opiniao' ? h('p', { class: 'proximo-dica', text: 'Pergunte como a pessoa está se sentindo no departamento. Ao salvar, ela fica como integrada.' }) : null,
         controle(p, q, 'prox'),
+        prox === 'boas' ? enviarBoas(p) : null,
       ]));
     } else {
       const nao = p.fica === 'Não';
       corpo.append(h('section', { class: 'proximo feito' + (nao ? ' nao' : '') }, [
         icone(nao ? 'circle-x' : 'circle-check'),
         h('div', null, [
-          h('b', { text: nao ? 'Não vai ficar na AD Brás' : 'Jornada concluída' }),
+          h('b', { text: nao ? 'Não vai ficar na AD Brás' : 'Integrado' }),
           h('span', { text: nao ? p.motivo : 'Em ' + p.depto + ', recebido por ' + p.resp }),
+          nao ? h('span', { text: 'Mora em ' + p.mora }) : null,
+          nao ? h('span', { text: 'Vai para ' + p.igreja }) : null,
         ]),
       ]));
     }
@@ -890,7 +961,7 @@
         iconePasso(p, q, agora),
         h('span', { class: 'p-meio' }, [
           h('span', { class: 'p-txt', id: 'q-ed-' + q.k, text: q.curto }),
-          h('span', { class: 'p-val' + (agora ? ' agora' : ''), text: agora ? 'Agora' : v || 'Sem resposta' }),
+          h('span', { class: 'p-val' + (agora ? ' agora' : '') + (!agora && q.multi && v ? ' p-longo' : ''), text: agora ? 'Agora' : v || 'Sem resposta' }),
         ]),
         agora ? null : icone('chevron-right', 'chev'),
       ]));
@@ -899,7 +970,7 @@
     });
     corpo.append(h('h3', { class: 'g-rot', text: 'Jornada' }), ol);
     // o atendimento fecha a ficha: tudo o mais vem antes
-    corpo.append(...atendimento);
+    if (ATENDIMENTO) corpo.append(...atendimento);
     if (p.atualizado) corpo.append(h('p', { class: 'ficha-rodape', text: 'Última mudança: ' + p.atualizado }));
     // apagar fica por último, longe do resto, e só para admin (vai para a lixeira)
     if (S.admin) {
@@ -1101,7 +1172,7 @@
 
   // resposta de uma pergunta da jornada: se ninguém atende a pessoa, quem respondeu passa a atender
   function responder(p, campo, para) {
-    const assumir = !!para && !p.atendente && !!S.eu && S.equipe.indexOf(S.eu) >= 0;
+    const assumir = ATENDIMENTO && !!para && !p.atendente && !!S.eu && S.equipe.indexOf(S.eu) >= 0;
     salvar(p, campo, para);
     if (assumir) salvar(p, 'atendente', S.eu, false, 'Salvo. Agora você atende ' + primeiroNome(p.nome));
   }
@@ -1195,8 +1266,8 @@
       h('dl', { class: 'perfil-dados' }, [
         dado('Usuário para entrar', S.usuario),
         S.desde ? dado('Na equipe desde', dataBr(S.desde)) : null,
-        dado('Atendendo agora', agora === 1 ? '1 pessoa' : fmt(agora) + ' pessoas'),
-        dado('Já atendeu', feitos === 1 ? '1 pessoa' : fmt(feitos) + ' pessoas'),
+        !ATENDIMENTO ? null : dado('Atendendo agora', agora === 1 ? '1 pessoa' : fmt(agora) + ' pessoas'),
+        !ATENDIMENTO ? null : dado('Já atendeu', feitos === 1 ? '1 pessoa' : fmt(feitos) + ' pessoas'),
       ]),
       h('button', { type: 'button', class: 'perfil-senha', 'data-perfil': 'senha' }, [icone('key-round'), h('span', { text: 'Trocar minha senha' }), icone('chevron-right', 'chev')]),
     ]);
@@ -1323,6 +1394,7 @@
   }
   function prepararFiltros() {
     const P = S.painel;
+    if (!ATENDIMENTO) P.pessoa = '';
     P.pessoa = opcoes($('f-pessoa'), [['', 'Toda a equipe']].concat(equipePainel().map(n => [n, n]), [[NINGUEM, 'Sem atendente']]), P.pessoa);
     P.dep = opcoes($('f-dep'), [['', 'Todos os departamentos']].concat(depsPainel().map(n => [n, n]), [[SEM_DEP, 'Sem departamento ainda']]), P.dep);
     $('f-periodo').value = P.periodo;
@@ -1482,11 +1554,11 @@
     const andamento = F.filter(p => !concluida(p)).length;
     const livres = F.filter(p => !concluida(p) && !p.atendente).length;
     const paradas = F.filter(atrasado).length;
-    const kpis = h('div', { class: 'kpis' }, [
+    const kpis = h('div', { class: 'kpis' + (ATENDIMENTO ? '' : ' kpis-4') }, [
       kpi('Decisões', total, 'heroi', null, per.txt),
       kpi('Chegaram ao departamento', noDep, '', null, total ? pct(noDep, total) + '% das decisões' : 'nenhuma decisão'),
       kpi('Em andamento', andamento, '', null, 'jornada ainda aberta'),
-      kpi('Sem atendente', livres, livres ? 'alerta' : '', livres ? 'triangle-alert' : null, livres ? 'precisam de alguém da equipe' : 'todas com alguém'),
+      !ATENDIMENTO ? null : kpi('Sem atendente', livres, livres ? 'alerta' : '', livres ? 'triangle-alert' : null, livres ? 'precisam de alguém da equipe' : 'todas com alguém'),
       kpi('Paradas há 30 dias ou mais', paradas, paradas ? 'alerta' : '', paradas ? 'clock' : null, paradas ? 'jornada sem terminar' : 'nenhuma parada'),
     ]);
     const m = $('metricas');
@@ -1494,7 +1566,7 @@
       m.replaceChildren(kpis, h('div', { class: 'vazio' }, [
         icone('chart-column'),
         h('h2', { text: S.pessoas.length ? 'Nada com esses filtros' : 'Ainda não há decisões' }),
-        h('p', { text: S.pessoas.length ? 'Mude o período, a pessoa ou o departamento.' : 'Quando alguém enviar uma decisão pela página, os números aparecem aqui.' }),
+        h('p', { text: S.pessoas.length ? ATENDIMENTO ? 'Mude o período, a pessoa ou o departamento.' : 'Mude o período ou o departamento.' : 'Quando alguém enviar uma decisão pela página, os números aparecem aqui.' }),
         S.pessoas.length ? h('button', { type: 'button', class: 'btn-sec', 'data-acao': 'limpar-painel', text: 'Limpar filtros' }) : null,
       ]));
       return;
@@ -1507,6 +1579,7 @@
       ['Responderam', F.filter(p => p.resposta === 'Sim').length],
       ['Vão ficar na AD Brás', F.filter(p => p.fica === 'Sim').length],
       ['Chegaram ao departamento', noDep],
+      ['Integrados', F.filter(p => etapa(p) === 'dep' && p.opiniao).length],
     ];
     const naoFicam = F.filter(p => p.fica === 'Não').length;
     const cJornada = card('Jornada', 'Quantas pessoas passaram por cada etapa', barras(passos.map(x => ({
@@ -1607,7 +1680,7 @@
       gente.length ? h('div', null, [tabEquipe, listaEquipe]) : vazioCard('Ninguém da equipe ainda.'),
       { id: 'c-equipe', largo: true });
 
-    m.replaceChildren(kpis, h('div', { class: 'cards' }, [cJornada, cTempo, cTipo, cIdade, cDep, cEquipe]));
+    m.replaceChildren(kpis, h('div', { class: 'cards' }, [cJornada, cTempo, cTipo, cIdade, cDep, ATENDIMENTO ? cEquipe : null]));
   }
 
   // balão com o número exato: mouse em cima, toque ou foco do teclado
@@ -1976,7 +2049,7 @@
       o = { tit: 'Tirar o acesso de ' + nome + '?', txt: 'A conta sai de todos os aparelhos e a senha deixa de valer. Dá para criar outra depois.',
         sim: 'Tirar o acesso', perigo: true, corpo: { acao: 'equipeTirar' }, ok: nome + ' está sem acesso' };
     } else if (acao === 'remover') {
-      o = { tit: 'Tirar ' + nome + ' da equipe?', txt: 'Sai da lista de quem atende e perde o acesso. Os atendimentos e o histórico ficam guardados.',
+      o = { tit: 'Tirar ' + nome + ' da equipe?', txt: ATENDIMENTO ? 'Sai da lista de quem atende e perde o acesso. Os atendimentos e o histórico ficam guardados.' : 'Perde o acesso ao sistema. O histórico fica guardado.',
         sim: 'Tirar da equipe', perigo: true, corpo: { acao: 'equipeRemover' }, ok: nome + ' saiu da equipe', fecha: true };
     }
     if (!o) return;
@@ -1999,7 +2072,7 @@
     const campos = [{ rot: 'Nome e sobrenome', tipo: 'text', valor: m.nome }];
     dialogo({
       tit: eu ? 'Mudar o seu nome' : 'Mudar o nome de ' + primeiroNome(m.nome),
-      txt: 'O nome novo aparece em todo o sistema, inclusive nas fichas que ' + (eu ? 'você atende' : 'a pessoa atende') +
+      txt: 'O nome novo aparece em todo o sistema' + (ATENDIMENTO ? ', inclusive nas fichas que ' + (eu ? 'você atende' : 'a pessoa atende') : '') +
         '. Para entrar, o usuário continua ' + m.usuario + '.',
       sim: 'Salvar o nome', volta, campos,
       validar: v => {
@@ -2491,6 +2564,16 @@
 
     // abrir uma pessoa
     ['lista', 'deps'].forEach(id => $(id).addEventListener('click', e => {
+      const t = e.target.closest('[data-integrados]');
+      if (t) {
+        const dep = t.dataset.integrados;
+        S.integrados[dep] = !S.integrados[dep];
+        const caixa = t.parentElement;
+        caixa.classList.toggle('aberto', S.integrados[dep]);
+        t.setAttribute('aria-expanded', String(S.integrados[dep]));
+        $(t.getAttribute('aria-controls')).hidden = !S.integrados[dep];
+        return;
+      }
       const b = e.target.closest('[data-id]');
       if (b) abrirFicha(b.dataset.id);
     }));

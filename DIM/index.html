@@ -19,8 +19,8 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <!-- abre a conexão com o servidor enquanto a página carrega: entrar e atualizar ficam mais rápidos -->
 <link rel="preconnect" href="https://dim-sistema.dim-sistema.workers.dev" crossorigin>
-<link rel="stylesheet" href="app.css?v=14">
-<script src="app.js?v=13" defer></script>
+<link rel="stylesheet" href="app.css?v=16">
+<script src="app.js?v=15" defer></script>
 </head>
 <body class="azul" data-tela="carregando">
 <div class="fundo" aria-hidden="true"></div>
@@ -142,7 +142,7 @@
           <span class="sr">Buscar</span>
           <input id="busca" type="search" placeholder="Buscar nome ou telefone" autocomplete="off" enterkeyhint="search">
         </label>
-        <div class="seg" role="group" aria-label="Mostrar">
+        <div class="seg" id="filtro-atend" role="group" aria-label="Mostrar">
           <button type="button" data-filtro="todos" aria-pressed="true">Todos</button>
           <button type="button" data-filtro="meus" aria-pressed="false">Comigo <span class="n"></span></button>
           <button type="button" data-filtro="livres" aria-pressed="false">Sem atendente <span class="n"></span></button>
@@ -167,7 +167,7 @@
           </select>
           <svg class="ic seta" aria-hidden="true" focusable="false"><use href="#i-chevron-down"/></svg>
         </label>
-        <label class="filtro">
+        <label class="filtro" id="filtro-pessoa">
           <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-circle-user"/></svg>
           <span class="filtro-val" aria-hidden="true"></span>
           <select id="f-pessoa" aria-label="Pessoa da equipe"></select>
