@@ -261,20 +261,6 @@
     return d <= 0 ? 'hoje' : d === 1 ? 'ontem' : 'há ' + d + ' dias';
   }
   const dataBr = ms => new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  function lerNasc(t) {
-    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t || '');
-    if (!m) return null;
-    const d = new Date(+m[3], +m[2] - 1, +m[1]);
-    return d.getFullYear() === +m[3] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[1] ? d : null;
-  }
-  function idade(t) {
-    const d = lerNasc(t);
-    if (!d) return null;
-    const hoje = new Date();
-    let a = hoje.getFullYear() - d.getFullYear();
-    if (hoje.getMonth() < d.getMonth() || (hoje.getMonth() === d.getMonth() && hoje.getDate() < d.getDate())) a--;
-    return a >= 0 && a < 120 ? a : null;
-  }
 
   /* ---------------- regras da jornada ---------------- */
 
@@ -328,10 +314,10 @@
     if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !ID_OK.test(p.id)) return null;
     const o = { id: p.id, quando: typeof p.quando === 'number' && isFinite(p.quando) ? p.quando : null };
     CAMPOS_TEXTO.forEach(k => { o[k] = typeof p[k] === 'string' ? p[k] : ''; });
-    // os dados como estão no servidor: é o que vai junto quando alguém corrige (confere se ninguém mudou antes)
+    // os dados como estão no servidor: é o que vai junto quando alguém corrige (confere se ninguém mudou antes).
+    // o nascimento não aparece mais em lugar nenhum, mas o servidor ainda espera o campo nessa conferência
     o.cru = { nome: o.nome, whats: o.whats, nasc: o.nasc, decisao: o.decisao };
     if (!/^\d{10,11}$/.test(o.fone)) o.fone = '';
-    if (!lerNasc(o.nasc)) o.nasc = '';
     o.origem = typeof p.origem === 'string' && p.origem.trim() ? limpar(p.origem, 60) : ORIGEM_PADRAO;
     o.etiqueta = typeof p.etiqueta === 'string' && p.etiqueta.trim() ? limpar(p.etiqueta, 30) : o.origem.toUpperCase();
     o.adicionado = typeof p.adicionado === 'number' && isFinite(p.adicionado) ? p.adicionado : null;
@@ -854,9 +840,8 @@
       h('h2', { id: 'ficha-nome', tabindex: '-1', text: p.nome }),
       h('p', { class: 'pessoa-meta' }, [tagDecisao(p.decisao), h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta })]),
       p.quando ? h('p', { class: 'pessoa-data', text: 'Decidiu em ' + dataBr(p.quando) + ' · ' + textoDias(p) }) : null,
-      p.adicionado ? h('p', { class: p.quando ? 'pessoa-nasc' : 'pessoa-data', text: 'No sistema desde ' + dataBr(p.adicionado) }) : null,
+      p.adicionado ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No sistema desde ' + dataBr(p.adicionado) }) : null,
       p.naPlanilha ? null : h('p', { class: 'pessoa-fora', text: 'Esta linha saiu da planilha. A cópia continua guardada no sistema.' }),
-      p.nasc ? h('p', { class: 'pessoa-nasc', text: 'Nasceu em ' + p.nasc + (idade(p.nasc) != null ? ' · ' + idade(p.nasc) + (idade(p.nasc) === 1 ? ' ano' : ' anos') : '') }) : null,
       p.whats ? h('p', { class: 'pessoa-fone', text: p.whats }) : null,
       p.editado ? h('p', { class: 'pessoa-editado', text: textoEditado(p.editado) }) : null,
       h('button', { type: 'button', class: 'btn-editar', id: 'ficha-editar', 'data-acao': 'editar', 'data-foco': 'editar' }, [icone('user-pen'), h('span', { text: 'Editar dados' })]),
@@ -988,7 +973,7 @@
     return i > 0 ? 'Dados corrigidos em ' + t.slice(0, 10) + ' por ' + t.slice(i + 3) : 'Dados corrigidos no sistema';
   }
 
-  // corrige nome, WhatsApp, nascimento e decisão. Vale para toda a equipe; a planilha continua como está
+  // corrige nome, WhatsApp e decisão. Vale para toda a equipe; a planilha continua como está
   function editarDados(p) {
     const c = p.cru;
     const ops = DECISOES.slice();
@@ -999,7 +984,6 @@
       campos: [
         { k: 'nome', rot: 'Nome e sobrenome', tipo: 'text', valor: c.nome, max: 80 },
         { k: 'whats', rot: 'WhatsApp', tipo: 'text', valor: c.whats, max: 20, modo: 'tel', cap: 'off', mascara: 'fone', dica: '(11) 91234-5678' },
-        { k: 'nasc', rot: 'Data de nascimento', tipo: 'text', valor: c.nasc, max: 10, modo: 'numeric', cap: 'off', mascara: 'data', dica: 'dd/mm/aaaa' },
         { k: 'decisao', rot: 'Decisão', tipo: 'escolha', valor: c.decisao, opcoes: ops.map(v => ({ v, t: DECISAO_CURTA[v] || v })) },
       ],
       validar: v => {
@@ -1010,16 +994,12 @@
           if (d.length > 11 && d.indexOf('55') === 0) d = d.slice(2);
           if (!/^[1-9][1-9]\d{8,9}$/.test(d)) return ['Confira o WhatsApp: DDD e número, como (11) 91234-5678.', 'whats'];
         }
-        if (v[2] !== c.nasc && v[2]) {
-          const dt = lerNasc(v[2]);
-          if (!dt || dt > new Date() || dt.getFullYear() < 1900) return ['Confira a data de nascimento: dia, mês e ano, como 25/03/1998.', 'nasc'];
-        }
-        if (!v[3]) return ['Escolha a decisão.', 'decisao'];
-        if (nome === c.nome && v[1] === c.whats && v[2] === c.nasc && v[3] === c.decisao) return ['Nenhum dado mudou. Corrija o que precisar ou toque em Cancelar.', 'nome'];
+        if (!v[2]) return ['Escolha a decisão.', 'decisao'];
+        if (nome === c.nome && v[1] === c.whats && v[2] === c.decisao) return ['Nenhum dado mudou. Corrija o que precisar ou toque em Cancelar.', 'nome'];
         return '';
       },
       acao: async v => {
-        const r = await api({ acao: 'editar', token: S.token, id: p.id, de: c, para: { nome: limpar(v[0], 80), whats: v[1], nasc: v[2], decisao: v[3] } });
+        const r = await api({ acao: 'editar', token: S.token, id: p.id, de: c, para: { nome: limpar(v[0], 80), whats: v[1], nasc: c.nasc, decisao: v[2] } });
         if (r.ok && r.pessoa) { trocar(r.pessoa); return r; }
         // alguém mudou antes: mostra como ficou, e a pessoa edita de novo em cima do certo
         if (r.erro === 'conflito' && r.pessoa) { trocar(r.pessoa); render(); aviso(msgDe(r, 'Alguém da equipe mudou isto agora.')); return null; }
@@ -1320,10 +1300,6 @@
 
   /* ---------------- painel (só para quem é admin na aba Equipe) ---------------- */
 
-  const FAIXAS = [
-    { rot: 'Até 11', ate: 11 }, { rot: '12 a 17', ate: 17 }, { rot: '18 a 29', ate: 29 },
-    { rot: '30 a 44', ate: 44 }, { rot: '45 a 59', ate: 59 }, { rot: '60 ou mais', ate: 999 },
-  ];
   const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
   const pct = (n, t) => (t ? Math.round(n * 100 / t) : 0);
   const plural = (n, um, varios) => fmt(n) + ' ' + (n === 1 ? um : varios);
@@ -1618,20 +1594,7 @@
       ]))),
     ]), { id: 'c-tipo', largo: true });
 
-    // 4. idade de quem decidiu
-    const idades = F.map(p => idade(p.nasc)).filter(a => a != null);
-    const semData = total - idades.length;
-    const faixas = FAIXAS.map((f, i) => ({ rot: f.rot, n: idades.filter(a => a <= f.ate && (i === 0 || a > FAIXAS[i - 1].ate)).length }));
-    const maxF = Math.max.apply(null, faixas.map(f => f.n));
-    const cIdade = card('Idade', 'Em anos, de quem informou a data de nascimento', idades.length
-      ? barras(faixas.map(f => ({ rot: f.rot, n: f.n, dica: f.rot + ' anos: ' + plural(f.n, 'pessoa', 'pessoas') + ' · ' + pct(f.n, idades.length) + '%' })), maxF)
-      : vazioCard('Ainda não há datas de nascimento. Elas chegam com as decisões novas, pela página do Janeiro Profético.'), {
-      id: 'c-idade',
-      nota: idades.length && semData ? plural(semData, 'pessoa', 'pessoas') + ' sem data de nascimento (decidiram antes de a página pedir).' : '',
-      tabela: idades.length ? tabela(['Idade', 'Pessoas', '%'], faixas.map(f => [f.rot, fmt(f.n), pct(f.n, idades.length) + '%'])) : null,
-    });
-
-    // 5. por departamento
+    // 4. por departamento
     const porDep = depsPainel().map(d => {
       const L = F.filter(p => encaminhada(p) && p.depto === d);
       return { rot: d, n: L.length, sem: L.filter(p => !p.resp).length };
@@ -1642,12 +1605,12 @@
     const cDep = card('Por departamento', 'Pessoas encaminhadas a cada departamento', comGente.length
       ? barras(comGente.map(x => ({ rot: x.rot, n: x.n, dica: x.rot + ': ' + plural(x.n, 'pessoa', 'pessoas') + (x.sem ? ' · ' + fmt(x.sem) + ' sem quem recebeu anotado' : '') })), maxD)
       : vazioCard('Ninguém foi encaminhado a um departamento com esses filtros.'), {
-      id: 'c-dep',
+      id: 'c-dep', largo: true,
       nota: comGente.length && vazios.length && !P.dep ? 'Ainda sem ninguém: ' + vazios.join(', ') + '.' : '',
       tabela: comGente.length ? tabela(['Departamento', 'Pessoas', 'Sem quem recebeu'], comGente.map(x => [x.rot, fmt(x.n), fmt(x.sem)])) : null,
     });
 
-    // 6. por pessoa da equipe: tabela no computador, lista no celular
+    // 5. por pessoa da equipe: tabela no computador, lista no celular
     const contas = (nome, L, livre) => ({
       nome: nome, livre: livre, total: L.length, atendendo: L.filter(p => !concluida(p)).length,
       concluidas: L.filter(concluida).length, paradas: L.filter(atrasado).length,
@@ -1680,7 +1643,7 @@
       gente.length ? h('div', null, [tabEquipe, listaEquipe]) : vazioCard('Ninguém da equipe ainda.'),
       { id: 'c-equipe', largo: true });
 
-    m.replaceChildren(kpis, h('div', { class: 'cards' }, [cJornada, cTempo, cTipo, cIdade, cDep, ATENDIMENTO ? cEquipe : null]));
+    m.replaceChildren(kpis, h('div', { class: 'cards' }, [cJornada, cTempo, cTipo, cDep, ATENDIMENTO ? cEquipe : null]));
   }
 
   // balão com o número exato: mouse em cima, toque ou foco do teclado
@@ -2347,20 +2310,14 @@
     if (i) i.focus();
     return !!i;
   }
-  // WhatsApp e data ganham a pontuação enquanto a pessoa digita (só digitando no fim, para o cursor não pular)
+  // o WhatsApp ganha a pontuação enquanto a pessoa digita (só digitando no fim, para o cursor não pular)
   function mascarar(el, tipo) {
     if (/^delete/.test(tipo || '') || el.selectionStart !== el.value.length) return;
     let d = el.value.replace(/\D/g, '');
-    let v;
-    if (el.dataset.mascara === 'data') {
-      d = d.slice(0, 8);
-      v = d.length > 4 ? d.slice(0, 2) + '/' + d.slice(2, 4) + '/' + d.slice(4) : d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d;
-    } else {
-      if (d.length > 11 && d.indexOf('55') === 0) d = d.slice(2);
-      d = d.slice(0, 11);
-      v = !d ? '' : d.length <= 2 ? '(' + d : d.length <= 6 ? '(' + d.slice(0, 2) + ') ' + d.slice(2)
-        : d.length <= 10 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6) : '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
-    }
+    if (d.length > 11 && d.indexOf('55') === 0) d = d.slice(2);
+    d = d.slice(0, 11);
+    const v = !d ? '' : d.length <= 2 ? '(' + d : d.length <= 6 ? '(' + d.slice(0, 2) + ') ' + d.slice(2)
+      : d.length <= 10 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6) : '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
     if (v !== el.value) el.value = v;
   }
 

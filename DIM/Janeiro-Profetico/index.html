@@ -295,15 +295,9 @@ body::before{
           </div>
           <div class="row" data-field="whats">
             <label for="whats">WhatsApp</label>
-            <input id="whats" name="whats" type="tel" inputmode="numeric" autocomplete="tel-national" enterkeyhint="next" placeholder="(11) 90000-0000" maxlength="15" aria-describedby="whats-err" required>
+            <input id="whats" name="whats" type="tel" inputmode="numeric" autocomplete="tel-national" enterkeyhint="done" placeholder="(11) 90000-0000" maxlength="15" aria-describedby="whats-err" required>
             <button class="clear" type="button" tabindex="-1" aria-label="Apagar WhatsApp"><svg aria-hidden="true"><use href="#x"/></svg></button>
             <p class="err" id="whats-err" hidden></p>
-          </div>
-          <div class="row" data-field="nasc">
-            <label for="nasc">Data de nascimento</label>
-            <input id="nasc" name="nasc" type="text" inputmode="numeric" autocomplete="bday" enterkeyhint="done" placeholder="dd/mm/aaaa" maxlength="10" aria-describedby="nasc-err" required>
-            <button class="clear" type="button" tabindex="-1" aria-label="Apagar data de nascimento"><svg aria-hidden="true"><use href="#x"/></svg></button>
-            <p class="err" id="nasc-err" hidden></p>
           </div>
         </div>
 
@@ -340,7 +334,7 @@ body::before{
   // Script da planilha "JANEIRO PROFÉTICO 2027" (decisoes.gs): grava na aba Decisões
   const APP_URL = 'https://script.google.com/macros/s/AKfycbyYuewClT9FY6T0VO71sqPufmBt4Gntc2aNPjSVuWWID_jbIWt77lBean4CbXif2ZKC/exec';
   const DRAFT = 'dim-decisao-2027-rascunho';
-  const FIELDS = ['nome', 'whats', 'nasc'];
+  const FIELDS = ['nome', 'whats'];
 
   const $ = (s, el = document) => el.querySelector(s);
   const form = $('#form');
@@ -359,31 +353,10 @@ body::before{
   };
   whats.addEventListener('input', () => { whats.value = maskPhone(whats.value); });
 
-  // ---------- Nascimento com máscara: dd/mm/aaaa ----------
-  const nasc = $('#nasc');
-  const maskDate = v => {
-    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v.trim()); // preenchimento automático do navegador
-    if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
-    const d = v.replace(/\D/g, '').slice(0, 8);
-    if (d.length <= 2) return d;
-    if (d.length <= 4) return `${d.slice(0,2)}/${d.slice(2)}`;
-    return `${d.slice(0,2)}/${d.slice(2,4)}/${d.slice(4)}`;
-  };
-  nasc.addEventListener('input', () => { nasc.value = maskDate(nasc.value); });
-
   // ---------- Validação ----------
   const msgs = {
     nome: v => !v ? 'Digite seu nome completo.' : v.split(/\s+/).length < 2 ? 'Digite nome e sobrenome.' : '',
     whats: v => { const n = v.replace(/\D/g, '').length; return !n ? 'Digite seu WhatsApp com DDD.' : (n < 10 || n > 11) ? 'Confira o número: DDD + 8 ou 9 dígitos.' : ''; },
-    nasc: v => {
-      if (!v) return 'Digite sua data de nascimento.';
-      const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v);
-      if (!m) return 'Use dia, mês e ano, como 25/03/2005.';
-      const d = new Date(+m[3], +m[2] - 1, +m[1]);
-      if (d.getDate() !== +m[1] || d.getMonth() !== +m[2] - 1) return 'Essa data não existe. Confira o dia e o mês.';
-      if (+m[3] < 1900 || d > new Date()) return 'Confira o ano.';
-      return '';
-    },
   };
   const val = k => $(`#${k}`).value.trim();
   function setError(key, msg) {
@@ -401,7 +374,7 @@ body::before{
 
   // ---------- Rascunho: volta preenchido se a página recarregar ----------
   const saveDraft = () => {
-    try { localStorage.setItem(DRAFT, JSON.stringify({ nome: $('#nome').value, whats: whats.value, nasc: nasc.value, decisao: decisao() })); } catch (_) {}
+    try { localStorage.setItem(DRAFT, JSON.stringify({ nome: $('#nome').value, whats: whats.value, decisao: decisao() })); } catch (_) {}
   };
   const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch (_) {} };
 
@@ -428,13 +401,12 @@ body::before{
   window.addEventListener('resize', crescer);
   // Enter leva ao próximo campo; no último, fecha o teclado para mostrar as opções
   $('#nome').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); whats.focus(); } });
-  whats.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nasc.focus(); } });
-  nasc.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nasc.blur(); } });
+  whats.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); whats.blur(); } });
 
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT) || 'null');
     if (d) {
-      $('#nome').value = d.nome || ''; whats.value = maskPhone(d.whats || ''); nasc.value = maskDate(d.nasc || '');
+      $('#nome').value = d.nome || ''; whats.value = maskPhone(d.whats || '');
       opts.forEach(i => (i.checked = i.value === d.decisao));
     }
   } catch (_) {}
@@ -463,7 +435,6 @@ body::before{
     const body = new URLSearchParams();
     body.append('nome', nome);
     body.append('whats', maskPhone(whats.value));
-    body.append('nasc', maskDate(nasc.value));
     body.append('decisao', dec);
     body.append('site', $('#site').value);       // campo escondido contra robôs
 

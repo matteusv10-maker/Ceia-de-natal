@@ -59,7 +59,7 @@ button{-webkit-tap-highlight-color:transparent}
 /* balance onde o texto é curto ou centralizado; pretty no resto (quem não tem pretty fica com balance) */
 p,li,label,legend,summary,.l-nome,.l-sub,.kc-nome,.kc-sub,.kcab-nome,.kc-quem,.knav-nome,.cel-txt,.p-txt,.p-val,.barra-rot,.eq-nome,.eq-sub,.l-quem,.tab-pessoa{text-wrap:balance;text-wrap:pretty}
 h1,h2,h3,.sub,.nota,.nota-campo,.erro,.vazio p,.kpi-rot,.kpi-sub,.card-tit,.card-sub,.card-nota,.obs-dica,.proximo-q,.proximo-dica,
-.ficha-vazia p,.ficha-barra-nome,#aviso-txt,.quem-vazio,.sem-ninguem,.ficha-rodape,.pessoa-data,.pessoa-nasc,.pessoa-fora,.eq-nota,.dlg-tit,.dlg-txt{text-wrap:balance}
+.ficha-vazia p,.ficha-barra-nome,#aviso-txt,.quem-vazio,.sem-ninguem,.ficha-rodape,.pessoa-data,.pessoa-desde,.pessoa-fora,.eq-nota,.dlg-tit,.dlg-txt{text-wrap:balance}
 
 /* ---------- vidro ---------- */
 .grupo,.g,.acao,.cartao,.seg,.busca,.btn-ic,.voltar{
@@ -453,7 +453,7 @@ body.travado{overflow:hidden}
 .dec-3{color:var(--d3);background:var(--d3-tint);border-color:rgba(231,102,36,.34)}
 .tag-origem{color:var(--txt-2);background:var(--campo);border-color:var(--vidro-borda)}
 .pessoa-data{margin:14px 0 0;font-size:var(--fs-sub);color:var(--txt-2)}
-.pessoa-nasc{margin:4px 0 0;font-size:var(--fs-sub);color:var(--txt-2)}
+.pessoa-desde{margin:4px 0 0;font-size:var(--fs-sub);color:var(--txt-2)}
 .pessoa-fone{margin:4px 0 0;font-size:var(--fs-sub);color:var(--txt-3);font-variant-numeric:tabular-nums}
 /* editar dados: junto dos dados que corrige; apagar fica no fim da ficha, em vermelho */
 .pessoa-editado{margin:6px 0 0;font-size:var(--fs-nota);color:var(--txt-3)}
@@ -797,7 +797,7 @@ body[data-ficha="aberta"] .aviso{bottom:calc(20px + var(--seguro-b))}
   .pessoa-meta{justify-content:flex-start;gap:6px}
   .tag{height:20px;padding:0 8px;border-radius:5px;font-size:var(--fs-nota)}
   .pessoa-data{margin-top:10px}
-  .pessoa-nasc,.pessoa-fone{margin-top:2px}
+  .pessoa-desde,.pessoa-fone{margin-top:2px}
   .pessoa-fora{max-width:none;margin-top:8px}
   .acoes{display:flex;gap:8px;margin-top:14px}
   .acao{flex-direction:row;min-height:28px;padding:0 12px;gap:6px;border-radius:7px;font-size:var(--fs-corpo);font-weight:500;background:rgba(255,255,255,.06);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
