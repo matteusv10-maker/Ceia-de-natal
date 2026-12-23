@@ -19,8 +19,9 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <!-- abre a conexão com o servidor enquanto a página carrega: entrar e atualizar ficam mais rápidos -->
 <link rel="preconnect" href="https://dim-sistema.dim-sistema.workers.dev" crossorigin>
-<link rel="stylesheet" href="app.css?v=18">
-<script src="app.js?v=17" defer></script>
+<link rel="stylesheet" href="app.css?v=19">
+<script src="planilha.js?v=1" defer></script>
+<script src="app.js?v=18" defer></script>
 </head>
 <body class="azul" data-tela="carregando">
 <div class="fundo" aria-hidden="true"></div>
@@ -173,7 +174,7 @@
           <select id="f-pessoa" aria-label="Pessoa da equipe"></select>
           <svg class="ic seta" aria-hidden="true" focusable="false"><use href="#i-chevron-down"/></svg>
         </label>
-        <label class="filtro">
+        <label class="filtro" id="filtro-dep">
           <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-building-2"/></svg>
           <span class="filtro-val" aria-hidden="true"></span>
           <select id="f-dep" aria-label="Departamento"></select>
@@ -184,6 +185,10 @@
           <label class="data-campo"><span>Até</span><input type="date" id="f-ate"></label>
         </div>
         <button type="button" class="limpar" id="f-limpar" hidden>Limpar filtros</button>
+        <button type="button" class="exportar" id="f-exportar" hidden>
+          <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-sheet"/></svg>
+          <span>Exportar planilha</span>
+        </button>
       </div>
     </header>
     <div id="menu-eu" class="menu" hidden></div>

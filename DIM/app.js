@@ -69,11 +69,14 @@
     { k: 'igreja', curto: 'Igreja para onde vai', q: 'Para qual igreja a pessoa vai?', tipo: 'texto', max: 120, dica: 'Igreja e bairro', se: p => p.fica === 'Não' },
   ];
 
+  // quem não é admin vê só o próprio departamento, e responde só estas perguntas (o servidor também confere)
+  const PASSOS_DEPTO = ['resp', 'opiniao'];
+
   const PAINEL_PADRAO = { periodo: 'tudo', de: '', ate: '', pessoa: '', dep: '' };
   const S = {
-    token: '', eu: '', usuario: '', admin: false, pessoas: [], equipe: [], deps: [], curto: {}, ultima: 0, offline: false, versao: '',
+    token: '', eu: '', usuario: '', admin: false, depto: '', pessoas: [], equipe: [], deps: [], curto: {}, ultima: 0, offline: false, versao: '',
     variasFontes: false, modo: 'numeros', eq: null, eqErro: '', eqCarregando: false, eqAberto: '', eqNovo: false, eqNome: '',
-    eqAdminNovo: false, eqEnviando: false, acessoNovo: null,
+    eqAdminNovo: false, eqDepNovo: '', eqEnviando: false, acessoNovo: null,
     aba: 'pessoas', filtro: 'todos', busca: '', painel: Object.assign({}, PAINEL_PADRAO),
     aberta: '', editando: '', carregando: false, pendentes: 0, salvando: {},
     fila: Promise.resolve(), recarregarDepois: false, rolagem: {}, integrados: {},
@@ -265,6 +268,7 @@
   /* ---------------- regras da jornada ---------------- */
 
   function etapa(p) {
+    if (!S.admin) return p.resp ? 'dep' : 'encaminhar'; // no departamento, a jornada começa quando a pessoa chega
     if (p.fica === 'Não') return 'nao';
     if (p.fica === 'Sim') return p.depto && p.resp ? 'dep' : 'encaminhar';
     if (p.resposta === 'Sim') return 'conversa';
@@ -273,6 +277,7 @@
   }
   // a próxima pergunta sem resposta ('' = jornada concluída)
   function falta(p) {
+    if (!S.admin) return !p.resp ? 'resp' : !p.opiniao ? 'opiniao' : '';
     if (p.fica === 'Não') return !p.motivo ? 'motivo' : !p.mora ? 'mora' : !p.igreja ? 'igreja' : '';
     if (p.fica === 'Sim') return !p.depto ? 'depto' : !p.resp ? 'resp' : !p.opiniao ? 'opiniao' : '';
     if (p.resposta === 'Sim') return 'fica';
@@ -305,7 +310,16 @@
   }
   // o departamento para onde a pessoa foi encaminhada (null enquanto ninguém escolheu)
   function tagDepto(p) {
-    return p.fica === 'Sim' && p.depto ? h('span', { class: 'tag tag-dep', title: p.depto }, [icone('building-2'), h('span', { text: p.depto })]) : null;
+    return (p.fica === 'Sim' || !S.admin) && p.depto ? h('span', { class: 'tag tag-dep', title: p.depto }, [icone('building-2'), h('span', { text: p.depto })]) : null;
+  }
+  // o andamento dentro do departamento e a data em que a pessoa chegou lá (sem ela, vale a data da decisão)
+  const integrada = p => !!(p.resp && p.opiniao);
+  const situacaoDep = p => (integrada(p) ? 'Integrado' : p.resp ? 'Conferir integração' : 'Falta anotar quem recebeu');
+  const chegada = p => p.deptoEm || p.quando;
+  function textoChegada(p) {
+    if (!p.deptoEm) return 'Ainda sem responsável';
+    const d = diasDesde(p.deptoEm);
+    return 'Chegou ' + (d <= 0 ? 'hoje' : d === 1 ? 'ontem' : 'há ' + d + ' dias');
   }
   function rotuloAcessivel(p) {
     return [p.nome, textoDias(p), concluida(p) ? proximoTexto(p) : 'próximo passo: ' + proximoTexto(p),
@@ -326,6 +340,7 @@
     o.origem = typeof p.origem === 'string' && p.origem.trim() ? limpar(p.origem, 60) : ORIGEM_PADRAO;
     o.etiqueta = typeof p.etiqueta === 'string' && p.etiqueta.trim() ? limpar(p.etiqueta, 30) : o.origem.toUpperCase();
     o.adicionado = typeof p.adicionado === 'number' && isFinite(p.adicionado) ? p.adicionado : null;
+    o.deptoEm = typeof p.deptoEm === 'number' && isFinite(p.deptoEm) ? p.deptoEm : null;
     o.naPlanilha = p.naPlanilha !== false;
     return o.nome ? o : null;
   }
@@ -349,11 +364,20 @@
       S.eu = r.eu.nome;
       S.usuario = typeof r.eu.usuario === 'string' ? r.eu.usuario : '';
       S.admin = r.eu.admin === true;
+      S.depto = !S.admin && typeof r.eu.depto === 'string' ? limpar(r.eu.depto, 60) : '';
       S.desde = Number(r.eu.desde) > 1.7e12 ? Number(r.eu.desde) : 0; // conta sem data certa: não mostra
     }
-    if (!S.admin && S.aba === 'painel') S.aba = 'pessoas';
+    ajustarAcesso();
     S.ultima = Date.now();
     S.offline = false;
+  }
+  // quem não é admin tem só o próprio departamento: sem a aba Pessoas e sem a equipe
+  function ajustarAcesso() {
+    if (S.admin) return;
+    if (S.aba === 'pessoas' || (S.aba === 'painel' && !S.depto)) S.aba = 'deps';
+    S.modo = 'numeros';
+    S.eq = null;
+    S.acessoNovo = null;
   }
 
   /* ---------------- conversa com o servidor do DIM ---------------- */
@@ -413,6 +437,7 @@
     S.eqAberto = '';
     S.eqNovo = false;
     S.eqNome = '';
+    S.eqDepNovo = '';
     S.acessoNovo = null;
     S.modo = 'numeros';
     fecharDialogo();
@@ -524,7 +549,8 @@
   /* ---------------- status e avisos ---------------- */
 
   function status(txt) {
-    const el = $('status');
+    const el = $(S.admin ? 'status' : 'deps-topo'); // o departamento tem o aviso no topo do próprio quadro
+    if (!S.admin && !S.depto) { tx(el, ''); return; }
     el.classList.toggle('alerta', !txt && S.offline);
     if (txt) { tx(el, txt); return; }
     if (S.pendentes) { tx(el, 'Salvando…'); return; }
@@ -571,9 +597,14 @@
 
   function render() {
     if (document.body.dataset.tela !== 'app') return;
-    if (!S.admin && S.aba === 'painel') S.aba = 'pessoas';
-    $('aba-painel').hidden = !S.admin;
-    document.querySelector('.abas-itens').classList.toggle('tres', S.admin);
+    ajustarAcesso();
+    const meuDep = !S.admin; // só o próprio departamento
+    $('aba-pessoas').hidden = meuDep;
+    $('aba-painel').hidden = meuDep && !S.depto;
+    tx($('aba-deps').querySelector('.aba-rot'), meuDep ? 'Departamento' : 'Departamentos');
+    const itens = document.querySelector('.abas-itens');
+    itens.classList.toggle('tres', S.admin);
+    itens.classList.toggle('uma', meuDep && !S.depto);
     ['pessoas', 'deps', 'painel'].forEach(a => {
       const b = $('aba-' + a);
       b.setAttribute('aria-selected', String(S.aba === a));
@@ -582,11 +613,12 @@
     });
     $('tela-app').dataset.aba = S.aba;
     posicionarLente();
-    tx($('titulo'), S.aba === 'pessoas' ? 'Pessoas' : S.aba === 'deps' ? 'Departamentos' : 'Painel');
-    $('ferramentas').hidden = S.aba !== 'pessoas';
+    tx($('titulo'), S.aba === 'pessoas' ? 'Pessoas' : S.aba === 'painel' ? 'Painel' : meuDep ? S.depto || 'Departamento' : 'Departamentos');
+    $('ferramentas').hidden = S.aba !== 'pessoas' && !(S.aba === 'deps' && S.depto);
     $('filtro-atend').hidden = !ATENDIMENTO;
     $('filtro-pessoa').hidden = !ATENDIMENTO;
-    $('painel-modo').hidden = S.aba !== 'painel';
+    $('filtro-dep').hidden = meuDep;
+    $('painel-modo').hidden = S.aba !== 'painel' || meuDep;
     $('filtros').hidden = S.aba !== 'painel' || S.modo === 'equipe';
     S.variasFontes = new Set(S.pessoas.map(p => p.etiqueta)).size > 1;
     tx($('n-pessoas'), String(S.pessoas.length));
@@ -617,7 +649,7 @@
         S.variasFontes ? h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta }) : null,
       ]),
       h('span', { class: 'kc-pe' }, [
-        p.quando ? h('span', { class: 'kc-dias' + (atraso ? ' atraso' : '') }, [icone(atraso ? 'triangle-alert' : 'clock'), h('span', { text: textoDias(p) })]) : h('span'),
+        p.quando ? h('span', { class: 'kc-dias' + (atraso ? ' atraso' : '') }, [icone(atraso ? 'triangle-alert' : 'clock'), h('span', { text: S.admin ? textoDias(p) : 'Decidiu ' + textoDias(p) })]) : h('span'),
         quem,
       ]),
     ]);
@@ -725,9 +757,28 @@
     montarQuadro(el, quadro, 'pessoas');
   }
 
+  // o quadro de quem é do departamento: uma coluna por andamento, só com as pessoas dele
+  function renderMeuDep() {
+    const el = $('deps');
+    const vazio = (ic, tit, txt, rot, acao) => el.replaceChildren(h('div', { class: 'vazio' }, [
+      icone(ic), h('h2', { text: tit }), h('p', { text: txt }), rot ? h('button', { type: 'button', class: 'btn-sec', 'data-acao': acao, text: rot }) : null]));
+    if (!S.depto) { vazio('building-2', 'Falta escolher o seu departamento', 'Peça a um admin do DIM para escolher. Depois, toque em Atualizar.', 'Atualizar', 'atualizar'); return; }
+    if (!S.pessoas.length) { vazio('users', 'Ninguém por aqui ainda', 'Quando o DIM encaminhar alguém para este departamento, a pessoa aparece aqui.'); return; }
+    const lista = visiveis();
+    if (!lista.length) { vazio('search', 'Ninguém encontrado', 'Nenhum nome ou telefone com “' + S.busca.trim() + '”.', 'Limpar a busca', 'limpar-filtros'); return; }
+    const antes = (a, b) => (chegada(a) || 0) - (chegada(b) || 0) || porNome(a, b);
+    const quadro = h('div', { class: 'quadro quadro-meu' });
+    const parte = (k, nome, ic, quem, sub, vazia) => quadro.append(coluna(k, nome, icone(ic, 'kcab-ic'), lista.filter(quem).sort(antes).map(sub), vazia));
+    parte('receber', 'Anotar quem recebeu', 'circle-user', p => !p.resp, p => cartao(p, textoChegada(p), p.deptoEm ? '' : 'falta'), 'Todo mundo já tem responsável');
+    parte('conferir', 'Conferir integração', 'circle-dashed', p => p.resp && !p.opiniao, p => cartao(p, 'Recebido por ' + p.resp), 'Ninguém para conferir agora');
+    parte('integrado', 'Integrados', 'circle-check', integrada, p => cartao(p, 'Recebido por ' + p.resp, 'feito'), 'Ninguém integrado ainda');
+    montarQuadro(el, quadro, 'meu');
+  }
+
   function renderDeps() {
+    if (!S.admin) { renderMeuDep(); return; }
     const enc = encaminhados();
-    const integrado = p => !!(p.resp && p.opiniao);
+    const integrado = integrada;
     const semResp = enc.filter(p => !p.resp).length;
     const conferir = enc.filter(p => p.resp && !p.opiniao).length;
     const prontos = enc.filter(integrado).length;
@@ -846,7 +897,8 @@
       h('h2', { id: 'ficha-nome', tabindex: '-1', text: p.nome }),
       h('p', { class: 'pessoa-meta' }, [tagDepto(p), tagDecisao(p.decisao), h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta })]),
       p.quando ? h('p', { class: 'pessoa-data', text: 'Decidiu em ' + dataBr(p.quando) + ' · ' + textoDias(p) }) : null,
-      p.adicionado ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No sistema desde ' + dataBr(p.adicionado) }) : null,
+      S.admin && p.adicionado ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No sistema desde ' + dataBr(p.adicionado) }) : null,
+      !S.admin && p.deptoEm ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No departamento desde ' + dataBr(p.deptoEm) }) : null,
       p.naPlanilha ? null : h('p', { class: 'pessoa-fora', text: 'Esta linha saiu da planilha. A cópia continua guardada no sistema.' }),
       p.whats ? h('p', { class: 'pessoa-fone', text: p.whats }) : null,
       p.editado ? h('p', { class: 'pessoa-editado', text: textoEditado(p.editado) }) : null,
@@ -932,7 +984,7 @@
       h('div', { class: 'texto obs', 'aria-busy': S.salvando[p.id + '|obs'] ? 'true' : null }, [
         obs,
         h('div', { class: 'obs-pe' }, [
-          h('p', { class: 'obs-dica', id: 'obs-dica', text: 'Só a equipe do DIM vê. Enter pula linha.' }),
+          h('p', { class: 'obs-dica', id: 'obs-dica', text: 'O DIM e o departamento da pessoa veem. Enter pula linha.' }),
           h('button', { type: 'button', class: 'btn-salvar', 'data-acao': 'salvar-texto', 'data-alvo': 'obs', 'data-foco': 'salvar-obs', disabled: true, text: 'Salvar' }),
         ]),
       ]));
@@ -940,7 +992,7 @@
     // jornada: as perguntas do acompanhamento, com a resposta à direita; toque para mudar
     const ol = h('ol', { class: 'g passos' });
     PASSOS.forEach(q => {
-      if (q.se && !q.se(p)) return;
+      if (S.admin ? q.se && !q.se(p) : PASSOS_DEPTO.indexOf(q.k) < 0) return;
       const agora = q.k === prox;
       const aberto = !agora && S.editando === q.k;
       const v = valorPasso(p, q);
@@ -959,7 +1011,7 @@
       if (aberto) li.append(h('div', { class: 'passo-editor' }, controle(p, q, 'ed')));
       ol.append(li);
     });
-    corpo.append(h('h3', { class: 'g-rot', text: 'Jornada' }), ol);
+    corpo.append(h('h3', { class: 'g-rot', text: S.admin ? 'Jornada' : 'No departamento' }), ol);
     // o atendimento fecha a ficha: tudo o mais vem antes
     if (ATENDIMENTO) corpo.append(...atendimento);
     if (p.atualizado) corpo.append(h('p', { class: 'ficha-rodape', text: 'Última mudança: ' + p.atualizado }));
@@ -1216,7 +1268,7 @@
   function abrirMenu() {
     const m = $('menu-eu');
     m.replaceChildren(
-      h('p', { class: 'menu-quem' }, ['Você é', h('b', { text: S.eu || 'Equipe do DIM' }), S.usuario ? h('span', { class: 'menu-usuario', text: S.usuario + (S.admin ? ' · admin' : '') }) : null]),
+      h('p', { class: 'menu-quem' }, ['Você é', h('b', { text: S.eu || 'Equipe do DIM' }), S.usuario ? h('span', { class: 'menu-usuario', text: S.usuario + (S.admin ? ' · admin' : S.depto ? ' · ' + S.depto : '') }) : null]),
       h('button', { type: 'button', 'data-menu': 'perfil' }, [icone('circle-user'), 'Meu perfil']),
       h('a', { href: '/DIM-Instrucoes/' }, [icone('list-checks'), 'Como usar o sistema']),
       h('button', { type: 'button', 'data-menu': 'senha' }, [icone('key-round'), 'Trocar minha senha']),
@@ -1246,7 +1298,7 @@
         h('span', { class: 'av av-perfil', 'aria-hidden': 'true', text: iniciais(S.eu) }),
         h('div', { class: 'perfil-nome' }, [
           h('p', { class: 'perfil-n', text: S.eu }),
-          h('p', { class: 'perfil-papel', text: S.admin ? 'Admin do DIM' : 'Equipe do DIM' }),
+          h('p', { class: 'perfil-papel', text: S.admin ? 'Admin do DIM' : S.depto || 'Sem departamento ainda' }),
         ]),
       ]),
       h('dl', { class: 'perfil-dados' }, [
@@ -1286,8 +1338,12 @@
     S.eu = '';
     S.usuario = '';
     S.admin = false;
+    S.depto = '';
+    S.busca = '';
+    $('busca').value = '';
     S.pessoas = [];
     S.aba = 'pessoas';
+    relatorio = null;
     S.painel = Object.assign({}, PAINEL_PADRAO);
     apagar(K_SESSAO);
     fecharFicha(true);
@@ -1345,12 +1401,15 @@
     return { de: null, ate: null, txt: 'Desde o início' };
   }
 
+  // sem limite de data entra todo mundo; com limite, só quem tem data dentro dele
+  const noPeriodo = (ms, per) => (per.de == null && per.ate == null) || (!!ms && (per.de == null || ms >= per.de) && (per.ate == null || ms <= per.ate));
+  // o departamento do painel: o de quem está usando, ou o que o admin escolheu no filtro ('' = painel geral)
+  const depDoPainel = () => (S.admin ? (S.painel.dep === SEM_DEP ? '' : S.painel.dep) : S.depto);
+
   function filtradas(per) {
     const P = S.painel;
     return S.pessoas.filter(p => {
-      if (per.de != null || per.ate != null) {
-        if (!p.quando || (per.de != null && p.quando < per.de) || (per.ate != null && p.quando > per.ate)) return false;
-      }
+      if (!noPeriodo(p.quando, per)) return false;
       if (P.pessoa === NINGUEM ? !!p.atendente : P.pessoa && p.atendente !== P.pessoa) return false;
       if (P.dep === SEM_DEP ? encaminhada(p) : P.dep && p.depto !== P.dep) return false;
       return true;
@@ -1386,6 +1445,7 @@
     const hoje = isoDia(new Date());
     $('f-de').max = hoje;
     $('f-ate').max = hoje;
+    if (!S.admin) P.dep = ''; // o departamento de quem não é admin vem da conta, não do filtro
     $('f-limpar').hidden = P.periodo === 'tudo' && !P.pessoa && !P.dep;
     [['f-periodo', P.periodo !== 'tudo'], ['f-pessoa', !!P.pessoa], ['f-dep', !!P.dep]].forEach(x => {
       const sel = $(x[0]);
@@ -1450,8 +1510,8 @@
   }
 
   // decisões por dia, semana ou mês, conforme o tamanho do período
-  function serieTempo(F, per) {
-    const datas = F.map(p => p.quando).filter(Boolean);
+  function serieTempo(F, per, data) {
+    const datas = F.map(data).filter(Boolean);
     if (!datas.length) return null;
     const ini = diaIni(per.de != null ? per.de : Math.min.apply(null, datas));
     const fim = diaIni(per.ate != null ? Math.min(per.ate, Date.now()) : Date.now());
@@ -1473,7 +1533,7 @@
     }
     const onde = {};
     baldes.forEach((b, i) => { onde[b.t] = i; });
-    F.forEach(p => { if (p.quando) { const i = onde[chave(p.quando)]; if (i != null) baldes[i].n++; } });
+    F.forEach(p => { const q = data(p); if (q) { const i = onde[chave(q)]; if (i != null) baldes[i].n++; } });
     const anos = new Set(baldes.map(b => new Date(b.t).getFullYear())).size > 1;
     baldes.forEach(b => {
       const d = new Date(b.t);
@@ -1483,7 +1543,7 @@
     return { modo: modo, baldes: baldes };
   }
 
-  function colunas(serie) {
+  function colunas(serie, um, varios, tit) {
     const B = serie.baldes;
     const ticks = escala(Math.max.apply(null, B.map(b => b.n)));
     const topo = ticks[ticks.length - 1];
@@ -1496,7 +1556,7 @@
       return l;
     }));
     const area = h('div', { class: 'col-area' }, B.map((b, i) => {
-      const c = h('div', { class: 'col', 'data-dica': b.longo + ': ' + plural(b.n, 'decisão', 'decisões') }, [
+      const c = h('div', { class: 'col', 'data-dica': b.longo + ': ' + plural(b.n, um, varios) }, [
         h('span', { class: 'col-b' + (b.n ? '' : ' zero') }),
         i === pico && b.n ? h('span', { class: 'col-pico', text: fmt(b.n) }) : null,
         i % cada === 0 || i === B.length - 1 && B.length <= 7 ? h('span', { class: 'col-x', text: b.rot }) : null,
@@ -1507,8 +1567,174 @@
     const nome = { dia: 'por dia', semana: 'por semana', mes: 'por mês' }[serie.modo];
     return h('div', {
       class: 'colunas', role: 'img',
-      'aria-label': 'Decisões ' + nome + ', o maior número foi ' + fmt(B[pico].n) + ' em ' + B[pico].longo + '. Os números estão em Ver em tabela.',
+      'aria-label': tit + ' ' + nome + ', o maior número foi ' + fmt(B[pico].n) + ' em ' + B[pico].longo + '. Os números estão em Ver em tabela.',
     }, [eixo, area]);
+  }
+
+  let relatorio = null; // o que está no painel agora; é isso que a planilha leva
+
+  function resumoPainel(txt) {
+    const min = Math.floor((Date.now() - S.ultima) / 6e4);
+    const el = $('painel-resumo');
+    el.classList.toggle('alerta', S.offline);
+    tx(el, S.offline ? 'Sem conexão. Os números são da última vez que a lista carregou.'
+      : txt + ' · atualizado ' + (min < 1 ? 'agora' : min === 1 ? 'há 1 minuto' : 'há ' + min + ' minutos'));
+  }
+
+  // pessoas por dia, semana ou mês: o cartão da tela e a tabela da planilha
+  function cardTempo(F, per, data, tit, um, varios, semData) {
+    const serie = serieTempo(F, per, data);
+    const modo = serie ? { dia: 'dia', semana: 'semana', mes: 'mês' }[serie.modo] : 'dia';
+    const cab = serie ? [serie.modo === 'semana' ? 'Semana de' : serie.modo === 'mes' ? 'Mês' : 'Dia', tit] : null;
+    return {
+      card: card(tit + ' por ' + modo, serie ? 'Passe o dedo ou o mouse nas colunas para ver cada ' + modo : '',
+        serie ? colunas(serie, um, varios, tit) : vazioCard(semData), {
+          id: 'c-tempo',
+          tabela: serie ? tabela(cab, serie.baldes.map(b => [serie.modo === 'semana' ? ddmm(new Date(b.t)) : b.longo, fmt(b.n)])) : null,
+        }),
+      tabela: serie ? { tit: tit + ' por ' + modo, cab, linhas: serie.baldes.map(b => [serie.modo === 'mes' ? b.longo : { data: b.t }, b.n]) } : null,
+    };
+  }
+
+  // tipo de decisão: uma barra dividida, com legenda
+  function cardTipo(F, metade) {
+    const tipos = DECISOES.map((d, i) => ({ rot: DECISAO_CURTA[d], n: F.filter(p => p.decisao === d).length, c: i }));
+    const soma = tipos.reduce((s, t) => s + t.n, 0);
+    const barra = h('div', { class: 'seg-barra' }, tipos.filter(t => t.n).map(t => {
+      const s = h('span', { class: 'seg-b dc' + t.c, 'data-dica': t.rot + ': ' + plural(t.n, 'pessoa', 'pessoas') + ' · ' + pct(t.n, soma) + '%' },
+        pct(t.n, soma) >= 18 ? h('span', { class: 'seg-pct', 'aria-hidden': 'true', text: pct(t.n, soma) + '%' }) : null);
+      s.style.setProperty('flex-grow', String(t.n));
+      return s;
+    }));
+    return {
+      card: card('Tipo de decisão', 'O que cada pessoa marcou na página', h('div', null, [
+        barra,
+        h('ul', { class: 'legenda' }, tipos.map(t => h('li', null, [
+          h('span', { class: 'sw dc' + t.c, 'aria-hidden': 'true' }),
+          h('span', { class: 'leg-rot', text: t.rot }),
+          h('span', { class: 'leg-n', text: fmt(t.n) + ' · ' + pct(t.n, soma) + '%' }),
+        ]))),
+      ]), { id: 'c-tipo', largo: !metade }),
+      tabela: { tit: 'Tipo de decisão', cab: ['Decisão', 'Pessoas', '%'], linhas: tipos.map(t => [t.rot, t.n, { pct: soma ? t.n / soma : 0 }]) },
+    };
+  }
+
+  // painel de um departamento: só as pessoas dele, contadas pela data em que chegaram. Nada do total da igreja aparece.
+  function renderPainelDep(dep, per) {
+    const todos = S.pessoas.filter(p => encaminhada(p) && p.depto === dep);
+    const F = todos.filter(p => noPeriodo(chegada(p), per));
+    const total = F.length;
+    const m = $('metricas');
+    relatorio = null;
+    $('f-exportar').hidden = !total;
+    resumoPainel(dep + ' · ' + plural(total, 'pessoa', 'pessoas') + (S.painel.periodo === 'tudo' ? '' : ' no período'));
+    const integ = F.filter(integrada).length;
+    const semResp = F.filter(p => !p.resp).length;
+    const conferir = total - integ - semResp;
+    const kpis = h('div', { class: 'kpis kpis-4' }, [
+      kpi('Encaminhados ao departamento', total, 'heroi', null, per.txt),
+      kpi('Integrados', integ, '', null, total ? pct(integ, total) + '% dos encaminhados' : 'ninguém ainda'),
+      kpi('Para conferir a integração', conferir, '', null, conferir ? 'perguntar o que estão achando' : 'ninguém esperando'),
+      kpi('Sem responsável', semResp, semResp ? 'alerta' : '', semResp ? 'triangle-alert' : null, semResp ? 'falta anotar quem recebeu' : 'todos com alguém'),
+    ]);
+    if (!total) {
+      m.replaceChildren(kpis, h('div', { class: 'vazio' }, [
+        icone('chart-column'),
+        h('h2', { text: todos.length ? 'Ninguém encaminhado nesse período' : 'Ninguém neste departamento ainda' }),
+        h('p', { text: todos.length ? 'Escolha outro período para ver os números.' : 'Quando o DIM encaminhar alguém, os números aparecem aqui.' }),
+        todos.length ? h('button', { type: 'button', class: 'btn-sec', 'data-acao': 'limpar-painel', text: 'Limpar filtros' }) : null,
+      ]));
+      return;
+    }
+    const passos = [['Encaminhados ao departamento', total], ['Com responsável anotado', total - semResp], ['Integrados', integ]];
+    const cPassos = card('Integração', 'Até onde cada pessoa chegou', barras(passos.map(x => ({
+      rot: x[0], n: x[1], dica: x[0] + ': ' + plural(x[1], 'pessoa', 'pessoas') + ' · ' + pct(x[1], total) + '%',
+    })), total), {
+      id: 'c-jornada',
+      tabela: tabela(['Etapa', 'Pessoas', '% dos encaminhados'], passos.map(x => [x[0], fmt(x[1]), pct(x[1], total) + '%'])),
+    });
+    const tempo = cardTempo(F, per, chegada, 'Encaminhados', 'pessoa', 'pessoas', 'Quem não tem data não entra aqui.');
+    const tipo = cardTipo(F, true);
+    // quem recebeu: o nome é escrito à mão, então maiúscula, acento e espaço não separam a mesma pessoa
+    const grupos = new Map();
+    F.filter(p => p.resp).forEach(p => {
+      const k = semAcento(limpar(p.resp));
+      const g = grupos.get(k) || { rot: limpar(p.resp), n: 0, integ: 0 };
+      g.n++;
+      if (integrada(p)) g.integ++;
+      grupos.set(k, g);
+    });
+    const receb = Array.from(grupos.values()).sort((a, b) => b.n - a.n || a.rot.localeCompare(b.rot, 'pt-BR'));
+    const cReceb = card('Quem recebeu', 'Pessoas com cada responsável', receb.length
+      ? barras(receb.map(x => ({ rot: x.rot, n: x.n, dica: x.rot + ': ' + plural(x.n, 'pessoa', 'pessoas') + ' · ' + plural(x.integ, 'integrada', 'integradas') })), receb[0].n)
+      : vazioCard('Ninguém anotado ainda. Abra a pessoa e escreva quem recebeu.'), {
+      id: 'c-receb',
+      tabela: receb.length ? tabela(['Responsável', 'Pessoas', 'Integradas'], receb.map(x => [x.rot, fmt(x.n), fmt(x.integ)])) : null,
+    });
+    m.replaceChildren(kpis, h('div', { class: 'cards' }, [cPassos, tempo.card, tipo.card, cReceb]));
+    relatorio = {
+      nome: dep, per: per, total: total, pessoas: F.slice().sort((a, b) => (chegada(b) || 0) - (chegada(a) || 0) || porNome(a, b)),
+      tabelas: [
+        { tit: 'Resumo', cab: ['Indicador', 'Pessoas', '% dos encaminhados'], linhas: [
+          ['Encaminhados ao departamento', total, { pct: 1 }], ['Integrados', integ, { pct: integ / total }],
+          ['Para conferir a integração', conferir, { pct: conferir / total }], ['Sem responsável', semResp, { pct: semResp / total }],
+        ] },
+        tempo.tabela, tipo.tabela,
+        receb.length ? { tit: 'Quem recebeu', cab: ['Responsável', 'Pessoas', 'Integradas'], linhas: receb.map(x => [x.rot, x.n, x.integ]) } : null,
+      ].filter(Boolean),
+    };
+  }
+
+  /* ---------------- exportar em planilha ---------------- */
+
+  function folhasDe(R) {
+    const cel = (v, e) => (v && typeof v === 'object' ? 'pct' in v ? { v: v.pct, e: 'pct' } : { v: v.data, e: 'data' } : { v, e: e || (typeof v === 'number' ? 'num' : 'txt') });
+    const agora = new Date();
+    const per = R.per.txt + (S.painel.periodo !== 'datas' && R.per.de != null ? ' (de ' + dataBr(R.per.de) + ' a ' + dataBr(R.per.ate) + ')' : '');
+    const linhas = [
+      [cel('DIM · ' + (R.pessoas ? R.nome : 'Painel geral' + (R.nome === 'Geral' ? '' : ': ' + R.nome)), 'titulo')],
+      [cel((R.pessoas ? 'Encaminhamento ao departamento: ' : 'Data da decisão: ') + per.charAt(0).toLowerCase() + per.slice(1), 'sub')],
+      [cel('Exportado em ' + dataBr(agora) + ' às ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + ' por ' + S.eu, 'sub')],
+    ];
+    R.tabelas.forEach(t => {
+      linhas.push([], [cel(t.tit, 'secao')], t.cab.map((c, i) => ({ v: c, e: i ? 'cabnum' : 'cab' })));
+      t.linhas.forEach(l => linhas.push(l.map(c => cel(c))));
+    });
+    const folhas = [{ nome: 'Resumo', larguras: [38, 14, 20], linhas }];
+    if (R.pessoas) {
+      const cab = ['Nome', 'WhatsApp', 'Decisão', 'Data da decisão', 'Chegou ao departamento', 'Departamento', 'Quem recebeu', 'Situação', 'O que está achando', 'Observações', 'Lista'];
+      folhas.push({
+        nome: 'Pessoas', larguras: [30, 18, 18, 13, 16, 22, 24, 26, 40, 44, 26], congelar: 1, filtro: true,
+        linhas: [cab.map(c => cel(c, 'cab'))].concat(R.pessoas.map(p => [
+          cel(p.nome, 'longo'), cel(p.whats), cel(DECISAO_CURTA[p.decisao] || p.decisao), p.quando ? { v: p.quando, e: 'data' } : cel(''), p.deptoEm ? { v: p.deptoEm, e: 'data' } : cel(''),
+          cel(p.depto), cel(p.resp, 'longo'), cel(situacaoDep(p)), cel(p.opiniao, 'longo'), cel(p.obs, 'longo'), cel(p.origem, 'longo'),
+        ])),
+      });
+    }
+    return folhas;
+  }
+
+  async function exportar() {
+    const R = relatorio;
+    if (!R || !R.total) return;
+    const nome = ('DIM - ' + R.nome + ' - ' + dataBr(Date.now())).replace(/[\\/:*?"<>|]/g, '-') + '.xlsx';
+    let arq;
+    try { arq = new File([window.PlanilhaDIM.montar(folhasDe(R))], nome, { type: window.PlanilhaDIM.MIME }); } catch (e) {
+      aviso('Não deu para montar a planilha. Atualize a página e tente de novo.');
+      return;
+    }
+    const pronto = () => aviso(R.pessoas ? 'Planilha pronta com ' + plural(R.total, 'pessoa', 'pessoas') + '. Tem dados pessoais: guarde com cuidado.' : 'Planilha pronta com os números do painel.', null, null, 6000);
+    // no iPhone, abre a folha de compartilhar do aparelho (salvar em Arquivos, abrir no app de planilhas)
+    if (!listaPropria() && navigator.canShare && navigator.canShare({ files: [arq] })) {
+      try { await navigator.share({ files: [arq] }); pronto(); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    const url = URL.createObjectURL(arq);
+    const a = h('a', { href: url, download: nome, hidden: true });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    pronto();
   }
 
   function renderPainel() {
@@ -1520,17 +1746,16 @@
     if (eq) { renderEquipe(); return; }
     prepararFiltros();
     const per = periodo();
+    const dep = depDoPainel();
+    if (dep) { renderPainelDep(dep, per); return; }
     const F = filtradas(per);
     const total = F.length;
     const P = S.painel;
+    relatorio = null;
+    $('f-exportar').hidden = !total;
     const filtrando = P.periodo !== 'tudo' || !!P.pessoa || !!P.dep;
-    const min = Math.floor((Date.now() - S.ultima) / 6e4);
-    const resumo = $('painel-resumo');
-    resumo.classList.toggle('alerta', S.offline);
-    tx(resumo, S.offline ? 'Sem conexão. Os números são da última vez que a lista carregou.'
-      : (filtrando ? 'Com os filtros: ' + plural(total, 'decisão', 'decisões') + ' de ' + fmt(S.pessoas.length)
-        : plural(total, 'decisão', 'decisões') + ' no sistema') +
-      ' · atualizado ' + (min < 1 ? 'agora' : min === 1 ? 'há 1 minuto' : 'há ' + min + ' minutos'));
+    resumoPainel((filtrando ? 'Com os filtros: ' + plural(total, 'decisão', 'decisões') + ' de ' + fmt(S.pessoas.length)
+        : plural(total, 'decisão', 'decisões') + ' no sistema'));
 
     const noDep = F.filter(p => etapa(p) === 'dep').length;
     const andamento = F.filter(p => !concluida(p)).length;
@@ -1572,33 +1797,9 @@
       tabela: tabela(['Etapa', 'Pessoas', '% das decisões'], passos.map(x => [x[0], fmt(x[1]), pct(x[1], total) + '%'])),
     });
 
-    // 2. ao longo do tempo
-    const serie = serieTempo(F, per);
-    const nomeModo = serie ? { dia: 'dia', semana: 'semana', mes: 'mês' }[serie.modo] : 'dia';
-    const cTempo = card('Decisões por ' + nomeModo, serie ? 'Passe o dedo ou o mouse nas colunas para ver cada ' + nomeModo : '',
-      serie ? colunas(serie) : vazioCard('As decisões sem data não entram aqui.'), {
-        id: 'c-tempo',
-        tabela: serie ? tabela([serie.modo === 'semana' ? 'Semana de' : serie.modo === 'mes' ? 'Mês' : 'Dia', 'Decisões'],
-          serie.baldes.map(b => [serie.modo === 'semana' ? ddmm(new Date(b.t)) : b.longo, fmt(b.n)])) : null,
-      });
-
-    // 3. tipo de decisão: uma barra dividida, com legenda
-    const tipos = DECISOES.map((d, i) => ({ rot: DECISAO_CURTA[d], n: F.filter(p => p.decisao === d).length, c: i }));
-    const somaT = tipos.reduce((s, t) => s + t.n, 0);
-    const barraTipos = h('div', { class: 'seg-barra' }, tipos.filter(t => t.n).map(t => {
-      const s = h('span', { class: 'seg-b dc' + t.c, 'data-dica': t.rot + ': ' + plural(t.n, 'pessoa', 'pessoas') + ' · ' + pct(t.n, somaT) + '%' },
-        pct(t.n, somaT) >= 18 ? h('span', { class: 'seg-pct', 'aria-hidden': 'true', text: pct(t.n, somaT) + '%' }) : null);
-      s.style.setProperty('flex-grow', String(t.n));
-      return s;
-    }));
-    const cTipo = card('Tipo de decisão', 'O que cada pessoa marcou na página', h('div', null, [
-      barraTipos,
-      h('ul', { class: 'legenda' }, tipos.map(t => h('li', null, [
-        h('span', { class: 'sw dc' + t.c, 'aria-hidden': 'true' }),
-        h('span', { class: 'leg-rot', text: t.rot }),
-        h('span', { class: 'leg-n', text: fmt(t.n) + ' · ' + pct(t.n, somaT) + '%' }),
-      ]))),
-    ]), { id: 'c-tipo', largo: true });
+    // 2. ao longo do tempo e 3. tipo de decisão
+    const tempo = cardTempo(F, per, p => p.quando, 'Decisões', 'decisão', 'decisões', 'As decisões sem data não entram aqui.');
+    const tipo = cardTipo(F, false);
 
     // 4. por departamento
     const porDep = depsPainel().map(d => {
@@ -1649,7 +1850,20 @@
       gente.length ? h('div', null, [tabEquipe, listaEquipe]) : vazioCard('Ninguém da equipe ainda.'),
       { id: 'c-equipe', largo: true });
 
-    m.replaceChildren(kpis, h('div', { class: 'cards' }, [cJornada, cTempo, cTipo, cDep, ATENDIMENTO ? cEquipe : null]));
+    m.replaceChildren(kpis, h('div', { class: 'cards' }, [cJornada, tempo.card, tipo.card, cDep, ATENDIMENTO ? cEquipe : null]));
+    // o que vai para a planilha é o que está na tela: no painel geral, só os números, sem o nome de ninguém
+    relatorio = {
+      nome: P.dep === SEM_DEP ? 'Sem departamento ainda' : 'Geral', per: per, total: total, pessoas: null,
+      tabelas: [
+        { tit: 'Resumo', cab: ['Indicador', 'Pessoas', '% das decisões'], linhas: [
+          ['Decisões', total, { pct: 1 }], ['Chegaram ao departamento', noDep, { pct: noDep / total }],
+          ['Em andamento', andamento, { pct: andamento / total }], ['Paradas há 30 dias ou mais', paradas, { pct: paradas / total }],
+        ] },
+        { tit: 'Jornada', cab: ['Etapa', 'Pessoas', '% das decisões'], linhas: passos.map(x => [x[0], x[1], { pct: x[1] / total }]).concat([['Não vão ficar na AD Brás', naoFicam, { pct: naoFicam / total }]]) },
+        tempo.tabela, tipo.tabela,
+        comGente.length ? { tit: 'Por departamento', cab: ['Departamento', 'Pessoas', 'Sem quem recebeu'], linhas: comGente.map(x => [x.rot, x.n, x.sem]) } : null,
+      ].filter(Boolean),
+    };
   }
 
   // balão com o número exato: mouse em cima, toque ou foco do teclado
@@ -1685,6 +1899,7 @@
     $('f-ate').addEventListener('change', e => { P().ate = lerDataCampo(e.target.value) ? e.target.value : ''; renderPainel(); });
     const limparPainel = () => { S.painel = Object.assign({}, PAINEL_PADRAO); renderPainel(); $('f-periodo').focus(); };
     $('f-limpar').addEventListener('click', limparPainel);
+    $('f-exportar').addEventListener('click', exportar);
     const m = $('metricas');
     const alvo = e => { const el = e.target.closest && e.target.closest('[data-dica]'); return el && m.contains(el) ? el : null; };
     m.addEventListener('pointerover', e => { if (e.pointerType !== 'touch') { const el = alvo(e); if (el) mostrarDica(el); } });
@@ -1728,6 +1943,7 @@
       membros: (Array.isArray(r.membros) ? r.membros : [])
         .filter(m => m && typeof m.usuario === 'string' && /^[a-z0-9.]{3,40}$/.test(m.usuario) && typeof m.nome === 'string')
         .map(m => ({ usuario: m.usuario, nome: limpar(m.nome, 60), admin: m.admin === true, mestre: m.mestre === true,
+          depto: m.admin !== true && typeof m.depto === 'string' ? limpar(m.depto, 60) : '',
           acesso: ['sem', 'provisoria', 'ativo'].indexOf(m.acesso) >= 0 ? m.acesso : 'sem' })),
       planilhas: (Array.isArray(r.planilhas) ? r.planilhas : []).filter(x => x && typeof x.nome === 'string').map(x => ({
         nome: limpar(x.nome, 60), etiqueta: typeof x.etiqueta === 'string' ? limpar(x.etiqueta, 30) : '',
@@ -1821,6 +2037,11 @@
       S.eqNovo ? null : h('button', { type: 'button', class: 'pill', id: 'eq-add', 'data-eq': 'novo' }, [icone('user-plus'), h('span', { text: 'Adicionar' })]),
     ])];
     if (S.eqNovo) filhos.push(formNovo());
+    const sem = E.membros.filter(m => !m.admin && !m.depto);
+    if (sem.length) {
+      filhos.push(h('p', { class: 'eq-aviso' }, [icone('triangle-alert'), h('span', { text: (sem.length === 1 ? sem[0].nome + ' está sem departamento e ainda não vê ninguém.'
+        : fmt(sem.length) + ' pessoas estão sem departamento e ainda não veem ninguém.') + ' Toque no nome e escolha o departamento.' })]));
+    }
     const lista = h('ul', { class: 'g eq-lista', 'aria-labelledby': 'eq-tit' });
     E.membros.forEach(m => {
       const eu = m.usuario === S.usuario;
@@ -1834,6 +2055,7 @@
         h('span', { class: 'l-txt' }, [
           h('span', { class: 'l-nome', text: m.nome }),
           h('span', { class: 'l-sub' }, [m.usuario + ' · ', h('span', { class: 'eq-st eq-st-' + m.acesso, text: TXT_ACESSO[m.acesso] })]),
+          m.admin ? null : h('span', { class: 'eq-dep' + (m.depto ? '' : ' sem') }, [icone(m.depto ? 'building-2' : 'triangle-alert'), h('span', { text: m.depto || 'Sem departamento' })]),
         ]),
         h('span', { class: 'eq-tags' }, [
           eu ? h('span', { class: 'tag tag-origem', text: 'Você' }) : null,
@@ -1857,11 +2079,20 @@
     nome.value = S.eqNome;
     const adm = h('input', { type: 'checkbox', id: 'eq-admin' });
     adm.checked = S.eqAdminNovo;
+    const dep = h('select', { id: 'eq-depto', 'aria-label': 'Departamento', 'aria-describedby': 'eq-depto-dica eq-form-erro' });
+    dep.append(h('option', { value: '', disabled: true, text: 'Escolha o departamento' }));
+    S.deps.forEach(d => dep.append(h('option', { value: d, text: d })));
+    dep.value = S.deps.indexOf(S.eqDepNovo) >= 0 ? S.eqDepNovo : '';
     return h('form', { class: 'eq-form', id: 'eq-form', novalidate: true, 'aria-label': 'Adicionar pessoa à equipe' }, [
       h('label', { class: 'rot', for: 'eq-nome', text: 'Nome e sobrenome' }),
       nome,
       h('p', { class: 'nota-campo', id: 'eq-nome-dica', text: 'O usuário sai do nome, no formato nome.sobrenome.' }),
-      h('label', { class: 'eq-check', for: 'eq-admin' }, [adm, h('span', { text: 'Admin: dá acessos e vê o painel' })]),
+      h('label', { class: 'eq-check', for: 'eq-admin' }, [adm, h('span', { text: 'Admin: vê todos os departamentos e dá acessos' })]),
+      S.eqAdminNovo ? null : h('div', { class: 'eq-depto' }, [
+        h('span', { class: 'rot', 'aria-hidden': 'true', text: 'Departamento' }),
+        h('label', { class: 'filtro' }, [icone('building-2'), h('span', { class: 'filtro-val' + (dep.value ? '' : ' vaga'), 'aria-hidden': 'true', text: dep.value || 'Escolha o departamento' }), dep, icone('chevron-down', 'seta')]),
+        h('p', { class: 'nota-campo', id: 'eq-depto-dica', text: 'A pessoa vê só as fichas e o painel deste departamento.' }),
+      ]),
       h('p', { class: 'erro', id: 'eq-form-erro', role: 'alert' }),
       h('div', { class: 'eq-botoes' }, [
         h('button', { type: 'button', class: 'btn-sec', id: 'eq-cancelar', 'data-eq': 'cancelar-novo', text: 'Cancelar' }),
@@ -1888,6 +2119,7 @@
     box.append(...[
       b('user-pen', 'Mudar o nome', 'nome'),
       b('key-round', m.acesso === 'sem' ? 'Criar senha provisória' : 'Dar uma senha provisória nova', 'senha'),
+      m.admin ? null : b('building-2', m.depto ? 'Mudar o departamento' : 'Escolher o departamento', 'depto'),
       b('user-check', m.admin ? 'Deixar de ser admin' : 'Tornar admin', 'admin'),
       m.acesso === 'sem' ? null : b('log-out', 'Tirar o acesso', 'tirar', true),
       b('x', 'Tirar da equipe', 'remover', true),
@@ -1970,15 +2202,21 @@
     }
     S.eqNome = nome;
     S.eqAdminNovo = $('eq-admin').checked;
+    if (!S.eqAdminNovo && S.deps.indexOf(S.eqDepNovo) < 0) {
+      tx(erro, 'Escolha o departamento desta pessoa.');
+      $('eq-depto').focus();
+      return;
+    }
     S.eqEnviando = true;
     renderEquipe();
     let r = null;
-    try { r = await acaoEquipe({ acao: 'equipeNova', nome, admin: S.eqAdminNovo }); } catch (e) { if (e.sessao) { S.eqEnviando = false; return; } }
+    try { r = await acaoEquipe({ acao: 'equipeNova', nome, admin: S.eqAdminNovo, depto: S.eqAdminNovo ? '' : S.eqDepNovo }); } catch (e) { if (e.sessao) { S.eqEnviando = false; return; } }
     S.eqEnviando = false;
     if (r && r.ok) {
       S.eqNovo = false;
       S.eqNome = '';
       S.eqAdminNovo = false;
+      S.eqDepNovo = '';
       renderEquipe();
       focarDepois('eq-copiar');
       recarregar(false);
@@ -2009,11 +2247,14 @@
         txt: m.acesso === 'sem' ? 'A senha aparece uma vez, para você mandar.' : 'A senha de agora deixa de valer e a conta sai de todos os aparelhos.',
         sim: 'Criar a senha', corpo: { acao: 'equipeSenha' }, foco: 'eq-copiar' };
     } else if (acao === 'admin' && !m.admin) {
-      o = { tit: 'Tornar ' + nome + ' admin?', txt: 'Admins dão acessos, mexem na equipe e veem o painel.', sim: 'Tornar admin',
+      o = { tit: 'Tornar ' + nome + ' admin?', txt: 'Admins veem todos os departamentos, dão acessos e mexem na equipe.', sim: 'Tornar admin',
         corpo: { acao: 'equipeAdmin', admin: true }, ok: nome + ' agora é admin' };
     } else if (acao === 'admin') {
-      o = { tit: 'Tirar o admin de ' + nome + '?', txt: nome + ' continua na equipe e acompanha as pessoas, sem o painel.',
-        sim: 'Tirar o admin', corpo: { acao: 'equipeAdmin', admin: false }, ok: nome + ' não é mais admin' };
+      o = { tit: 'Tirar o admin de ' + nome + '?', txt: nome + ' passa a ver só um departamento. Escolha qual.',
+        sim: 'Tirar o admin', corpo: { acao: 'equipeAdmin', admin: false }, ok: nome + ' não é mais admin', dep: '' };
+    } else if (acao === 'depto') {
+      o = { tit: m.depto ? 'Mudar o departamento de ' + nome : 'Escolher o departamento de ' + nome, txt: 'A pessoa passa a ver só as fichas e o painel deste departamento.',
+        sim: 'Salvar', corpo: { acao: 'equipeDepto' }, ok: 'Departamento salvo', dep: m.depto };
     } else if (acao === 'tirar') {
       o = { tit: 'Tirar o acesso de ' + nome + '?', txt: 'A conta sai de todos os aparelhos e a senha deixa de valer. Dá para criar outra depois.',
         sim: 'Tirar o acesso', perigo: true, corpo: { acao: 'equipeTirar' }, ok: nome + ' está sem acesso' };
@@ -2024,7 +2265,9 @@
     if (!o) return;
     dialogo({
       tit: o.tit, txt: o.txt, sim: o.sim, perigo: o.perigo, volta,
-      acao: () => acaoEquipe(Object.assign({ usuario }, o.corpo)),
+      campos: o.dep == null ? [] : [{ k: 'depto', rot: 'Departamento', tipo: 'escolha', valor: o.dep, opcoes: S.deps.map(d => ({ v: d, t: d })) }],
+      validar: v => (o.dep == null ? '' : !v[0] ? ['Escolha o departamento.', 'depto'] : v[0] === o.dep ? ['Este já é o departamento da pessoa. Escolha outro ou toque em Cancelar.', 'depto'] : ''),
+      acao: v => acaoEquipe(Object.assign({ usuario }, o.corpo, o.dep == null ? null : { depto: v[0] })),
       feito: () => {
         if (o.fecha) S.eqAberto = '';
         renderEquipe();
@@ -2091,7 +2334,7 @@
       if (t.dataset.acaoEq) { acaoMembro(t.dataset.acaoEq, t.dataset.usuario); return; }
       const q = t.dataset.eq;
       if (q === 'novo') { S.eqNovo = true; renderEquipe(); focarDepois('eq-nome'); }
-      else if (q === 'cancelar-novo') { S.eqNovo = false; S.eqNome = ''; S.eqAdminNovo = false; renderEquipe(); focarDepois('eq-add'); }
+      else if (q === 'cancelar-novo') { S.eqNovo = false; S.eqNome = ''; S.eqAdminNovo = false; S.eqDepNovo = ''; renderEquipe(); focarDepois('eq-add'); }
       else if (q === 'copiar') copiarAcesso();
       else if (q === 'fechar-acesso') { S.acessoNovo = null; renderEquipe(); focarDepois('eq-tit'); }
       else if (q === 'recarregar') carregarEquipe();
@@ -2113,7 +2356,10 @@
       if (e.target.id === 'eq-nome') { S.eqNome = e.target.value; tx($('eq-form-erro'), ''); }
       if (e.target.id === 'eq-admin') S.eqAdminNovo = e.target.checked;
     });
-    box.addEventListener('change', e => { if (e.target.id === 'eq-admin') S.eqAdminNovo = e.target.checked; });
+    box.addEventListener('change', e => {
+      if (e.target.id === 'eq-admin') { S.eqAdminNovo = e.target.checked; renderEquipe(); } // admin não tem departamento: o campo sai
+      if (e.target.id === 'eq-depto') { S.eqDepNovo = e.target.value; renderEquipe(); }
+    });
     box.addEventListener('keydown', e => {
       if (e.key === 'Escape' && S.eqNovo && e.target.closest && e.target.closest('#eq-form')) { S.eqNovo = false; renderEquipe(); focarDepois('eq-add'); }
     });
@@ -2514,6 +2760,7 @@
     });
 
     // busca e filtro
+    const limparBusca = () => { S.filtro = 'todos'; S.busca = ''; $('busca').value = ''; render(); };
     let espera = 0;
     $('busca').addEventListener('input', e => {
       clearTimeout(espera);
@@ -2538,14 +2785,12 @@
         return;
       }
       const b = e.target.closest('[data-id]');
-      if (b) abrirFicha(b.dataset.id);
+      if (b) { abrirFicha(b.dataset.id); return; }
+      if (e.target.closest('[data-acao="atualizar"]')) recarregar(true);
+      if (e.target.closest('[data-acao="limpar-filtros"]')) limparBusca();
     }));
     $('vazio').addEventListener('click', e => {
-      if (!e.target.closest('[data-acao="limpar-filtros"]')) return;
-      S.filtro = 'todos';
-      S.busca = '';
-      $('busca').value = '';
-      render();
+      if (e.target.closest('[data-acao="limpar-filtros"]')) limparBusca();
     });
 
     // ficha
@@ -2562,7 +2807,7 @@
       if (acao === 'editar') { editarDados(p); return; }
       if (acao === 'apagar') { if (S.admin) apagarFicha(p); return; }
       if (acao === 'whats') {
-        if (p.boas !== 'Sim') {
+        if (S.admin && p.boas !== 'Sim') {
           const id = p.id;
           setTimeout(() => aviso('Mandou as boas-vindas?', 'Marcar enviada', () => {
             const q = achar(id);

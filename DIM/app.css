@@ -1060,3 +1060,37 @@ html .kcol{box-shadow:inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 1px rgba(25
   .kint-btn{min-height:32px;padding:0 10px;border-radius:8px}
   .kint-lista{gap:6px}
 }
+
+/* ---------- acesso por departamento e exportar planilha (v20) ---------- */
+.abas-itens.uma{grid-template-columns:minmax(max-content,1fr)}
+.kcol-receber{--kc:#f5a524} .kcol-conferir{--kc:#7b93ff} .kcol-integrado{--kc:#4ade80}
+.exportar{flex:1 1 100%;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border:1px solid var(--accent-borda);border-radius:999px;
+  background:var(--accent-tint);color:var(--accent-txt);font-size:var(--fs-sub);font-weight:600;white-space:nowrap;cursor:pointer;transition:background .2s,transform .15s}
+.exportar[hidden]{display:none}
+.exportar .ic{flex:none;width:18px;height:18px}
+.exportar:active{transform:scale(.98)}
+.eq-dep{display:inline-flex;align-items:center;gap:6px;margin-top:3px;font-size:var(--fs-nota);font-weight:600;line-height:1.3;color:var(--txt)}
+.eq-dep .ic{flex:none;width:14px;height:14px;color:var(--ok)}
+.eq-dep.sem,.eq-dep.sem .ic{color:var(--warn)}
+.eq-aviso{display:flex;align-items:flex-start;gap:10px;margin:0 0 16px;padding:12px 14px;border:1px solid rgba(251,191,77,.34);border-radius:14px;background:rgba(251,191,77,.1);
+  font-size:var(--fs-sub);line-height:1.4;color:var(--txt);text-wrap:pretty}
+.eq-aviso .ic{flex:none;width:18px;height:18px;margin-top:1px;color:var(--warn)}
+.eq-depto{margin-top:14px}
+.eq-depto .rot{display:block;margin-bottom:8px}
+.eq-depto .filtro{flex:none}
+.filtro-val.vaga{color:var(--txt-3);font-weight:500}
+@media (hover:hover){.exportar:hover{background:rgba(123,147,255,.24)}}
+@media (min-width:1024px){
+  .exportar{flex:0 0 auto;min-height:28px;margin-left:auto;gap:6px;padding:0 12px;border-radius:7px;font-size:var(--fs-corpo)}
+  .exportar .ic{width:14px;height:14px}
+  .quadro-meu .kcol{flex:1 1 0;max-width:420px}
+  .abas:has(.tres){width:auto} /* a largura de 440px é só da barra do celular */
+  .eq-dep{gap:5px;margin-top:2px}
+  .eq-dep .ic{width:12px;height:12px}
+  .eq-aviso{gap:8px;margin-bottom:12px;padding:8px 10px;border-radius:8px}
+  .eq-aviso .ic{width:15px;height:15px}
+  .eq-depto{margin-top:10px}
+  .eq-depto .rot{margin-bottom:6px}
+  .eq-depto .filtro{min-height:32px;border-radius:7px;background:rgba(0,0,0,.28)}
+  .eq-depto .filtro-val{max-width:none}
+}
