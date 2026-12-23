@@ -451,6 +451,9 @@ body.travado{overflow:hidden}
 .dec-1{color:var(--d1);background:var(--d1-tint);border-color:rgba(0,168,136,.32)}
 .dec-2{color:var(--d2);background:var(--d2-tint);border-color:rgba(109,134,245,.34)}
 .dec-3{color:var(--d3);background:var(--d3-tint);border-color:rgba(231,102,36,.34)}
+/* o departamento da pessoa: texto claro e o ícone de departamento, para não competir com as cores da decisão */
+.tag-dep{gap:5px;color:var(--txt);background:var(--campo-2);border-color:rgba(255,255,255,.2)}
+.tag-dep .ic{width:13px;height:13px;flex:none;color:var(--ok)}
 .tag-origem{color:var(--txt-2);background:var(--campo);border-color:var(--vidro-borda)}
 .pessoa-data{margin:14px 0 0;font-size:var(--fs-sub);color:var(--txt-2)}
 .pessoa-desde{margin:4px 0 0;font-size:var(--fs-sub);color:var(--txt-2)}

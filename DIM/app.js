@@ -303,8 +303,13 @@
     const i = DECISOES.indexOf(dec) + 1;
     return h('span', { class: 'tag dec-' + i, text: DECISAO_CURTA[dec] || dec || 'Sem decisão' });
   }
+  // o departamento para onde a pessoa foi encaminhada (null enquanto ninguém escolheu)
+  function tagDepto(p) {
+    return p.fica === 'Sim' && p.depto ? h('span', { class: 'tag tag-dep', title: p.depto }, [icone('building-2'), h('span', { text: p.depto })]) : null;
+  }
   function rotuloAcessivel(p) {
     return [p.nome, textoDias(p), concluida(p) ? proximoTexto(p) : 'próximo passo: ' + proximoTexto(p),
+      p.fica === 'Sim' && p.depto && !concluida(p) ? 'departamento: ' + p.depto : '',
       !ATENDIMENTO ? '' : p.atendente ? 'atendimento com ' + p.atendente : 'sem ninguém atendendo'].filter(Boolean).join(', ');
   }
 
@@ -594,6 +599,7 @@
   }
 
   // cartão do kanban: nome, próximo passo, decisão e planilha; embaixo, há quanto tempo e quem atende
+  // status: a primeira etiqueta do cartão (o departamento em Pessoas, o andamento em Departamentos)
   function cartao(p, sub, subClasse, status) {
     const minha = !!S.eu && p.atendente === S.eu;
     const quem = !ATENDIMENTO ? null : p.atendente
@@ -712,7 +718,7 @@
     const quadro = h('div', { class: 'quadro' });
     ETAPAS.forEach((et, i) => {
       const doGrupo = lista.filter(p => etapa(p) === et.k).sort(porData);
-      const cartoes = doGrupo.map(p => cartao(p, proximoTexto(p), concluida(p) ? (et.k === 'dep' ? 'feito' : '') : ''));
+      const cartoes = doGrupo.map(p => concluida(p) && et.k === 'dep' ? cartao(p, 'Integrado', 'feito', tagDepto(p)) : cartao(p, proximoTexto(p), '', tagDepto(p)));
       quadro.append(coluna(et.k, et.nome, iconeEtapa(et.k), cartoes,
         i === 0 && !S.pessoas.length ? 'Quem registrar uma decisão aparece aqui.' : 'Ninguém nesta etapa'));
     });
@@ -838,7 +844,7 @@
 
     corpo.append(h('header', { class: 'pessoa-cab' }, [
       h('h2', { id: 'ficha-nome', tabindex: '-1', text: p.nome }),
-      h('p', { class: 'pessoa-meta' }, [tagDecisao(p.decisao), h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta })]),
+      h('p', { class: 'pessoa-meta' }, [tagDepto(p), tagDecisao(p.decisao), h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta })]),
       p.quando ? h('p', { class: 'pessoa-data', text: 'Decidiu em ' + dataBr(p.quando) + ' · ' + textoDias(p) }) : null,
       p.adicionado ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No sistema desde ' + dataBr(p.adicionado) }) : null,
       p.naPlanilha ? null : h('p', { class: 'pessoa-fora', text: 'Esta linha saiu da planilha. A cópia continua guardada no sistema.' }),

@@ -164,6 +164,27 @@ body::before{
 .opt:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
 .err-foot{color:var(--danger);min-height:0}
 
+/* Autorização (LGPD): começa sempre desmarcada; o anel vazio mostra que é para tocar */
+.aceite{min-height:0;padding:0 52px}
+.aceite .txt{font-size:.882rem;line-height:1.38;letter-spacing:-.012em;padding:.8rem 0;text-wrap:balance}
+.aceite input:checked ~ .txt{font-weight:400}
+.aceite .anel{position:absolute;right:14px;top:50%;width:24px;height:24px;margin-top:-12px;border-radius:50%;border:1.5px solid var(--label-2);display:grid;place-items:center;transition:background .15s,border-color .15s}
+.aceite .anel svg{width:13px;height:13px;color:#fff;opacity:0;transform:scale(.6);transition:opacity .15s,transform .25s var(--ease)}
+.aceite input:checked ~ .anel{background:var(--accent);border-color:var(--accent)}
+.aceite input:checked ~ .anel svg{opacity:1;transform:none}
+.aceite input[aria-invalid="true"] ~ .anel{border-color:var(--danger)}
+.mais{position:relative}
+.mais::before{content:"";position:absolute;top:0;left:16px;right:16px;height:1px;background:var(--sep);transform:scaleY(.5);transform-origin:top}
+.mais summary{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;font-size:.824rem;line-height:1.3;color:var(--accent);cursor:pointer;list-style:none;text-align:center}
+.mais summary::-webkit-details-marker{display:none}
+.mais summary svg{width:11px;height:11px;flex:none;transition:transform .2s var(--ease)}
+.mais[open] summary svg{transform:rotate(180deg)}
+.mais summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.mais-txt{padding:0 20px 16px;font-size:.824rem;line-height:1.45;color:var(--label-2);text-align:center}
+.mais-txt p{margin:0;text-wrap:balance}
+.mais-txt p + p{margin-top:10px}
+.mais-txt b{display:block;font-weight:600;color:var(--label)}
+
 /* Botões: cápsula, tamanho grande (52 pt), estilo cheio para a ação principal */
 .cta{
   display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;padding:.5rem 1.2rem;margin-top:var(--sp-2);
@@ -266,6 +287,7 @@ body::before{
     <feComposite in="t" in2="SourceGraphic" operator="in"/>
   </filter>
   <symbol id="x" viewBox="0 0 17 17"><circle cx="8.5" cy="8.5" r="8.5" fill="currentColor"/><path d="M5.6 5.6l5.8 5.8M11.4 5.6l-5.8 5.8" stroke="var(--cell)" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="desce" viewBox="0 0 12 12"><path d="M1.8 4l4.2 4.2L10.2 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="ok" viewBox="0 0 17 17"><path d="M2.5 9.2l4 4L14.6 4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
@@ -309,6 +331,24 @@ body::before{
         </div>
         <p class="footer err-foot" id="decisao-err" role="alert" hidden></p>
 
+        <!-- LGPD. Se o texto da autorização mudar, aumente o número em value: a planilha guarda qual texto a pessoa aceitou -->
+        <h2 class="group-title" id="g-lgpd">Autorização · LGPD</h2>
+        <div class="group" role="group" aria-labelledby="g-lgpd">
+          <label class="opt aceite"><input class="sr" type="checkbox" id="lgpd" name="lgpd" value="1" aria-describedby="lgpd-err" required><span class="txt">Autorizo a AD&nbsp;Brás a guardar meu nome, meu WhatsApp e minha decisão de fé, e a falar comigo pelo&nbsp;WhatsApp.</span><span class="anel" aria-hidden="true"><svg><use href="#ok"/></svg></span></label>
+          <details class="mais">
+            <summary>Como cuidamos dos seus dados<svg aria-hidden="true"><use href="#desce"/></svg></summary>
+            <div class="mais-txt">
+              <p><b>Para que usamos</b> Para acompanhar você depois da sua decisão e falar com você pelo&nbsp;WhatsApp.</p>
+              <p><b>Quem vê</b> Só a equipe da AD&nbsp;Brás.</p>
+              <p><b>Por quanto tempo</b> Enquanto durar o seu acompanhamento.</p>
+              <p><b>Seus direitos</b> Você pode ver, corrigir ou apagar seus dados e retirar esta autorização quando quiser. É só pedir à equipe do&nbsp;DIM.</p>
+              <p><b>Tem menos de 18 anos?</b> Preencha com seu pai, sua mãe ou&nbsp;responsável.</p>
+              <p>Lei Geral de Proteção de Dados, Lei&nbsp;13.709/2018.</p>
+            </div>
+          </details>
+        </div>
+        <p class="footer err-foot" id="lgpd-err" role="alert" hidden></p>
+
         <button class="cta" type="submit" aria-disabled="true"><span class="spin" aria-hidden="true"></span><span class="cta-txt">Enviar minha decisão</span></button>
         <p class="form-err" id="form-err" role="alert" hidden></p>
         <p class="footer note" id="dados-nota">Seus dados ficam só com a equipe da&nbsp;AD&nbsp;Brás.</p>
@@ -341,6 +381,8 @@ body::before{
   const opts = [...form.querySelectorAll('input[name="decisao"]')];
   const btn = $('.cta', form), btnTxt = $('.cta-txt', btn), formErr = $('#form-err');
   const decisao = () => (opts.find(i => i.checked) || {}).value || '';
+  const lgpd = $('#lgpd');
+  const SEM_ACEITE = 'Marque a autorização para enviar. Sem ela, não podemos guardar seus dados nem falar com você.';
 
   // ---------- WhatsApp com máscara ----------
   const whats = $('#whats');
@@ -361,6 +403,7 @@ body::before{
   const val = k => $(`#${k}`).value.trim();
   function setError(key, msg) {
     if (key === 'decisao') { const e = $('#decisao-err'); e.textContent = msg; e.hidden = !msg; return; }
+    if (key === 'lgpd') { const e = $('#lgpd-err'); e.textContent = msg; e.hidden = !msg; lgpd.setAttribute('aria-invalid', msg ? 'true' : 'false'); return; }
     const row = form.querySelector(`[data-field="${key}"]`), e = $(`#${key}-err`), inp = $(`#${key}`);
     e.textContent = msg; e.hidden = !msg; row.classList.toggle('invalid', !!msg);
     inp.setAttribute('aria-invalid', msg ? 'true' : 'false');
@@ -368,7 +411,7 @@ body::before{
   const check = key => { const m = msgs[key](val(key)); setError(key, m); return !m; };
   // botão só fica disponível com tudo preenchido (o toque antes disso mostra o que falta)
   const updateReady = () => {
-    const ready = FIELDS.every(k => !msgs[k](val(k))) && !!decisao();
+    const ready = FIELDS.every(k => !msgs[k](val(k))) && !!decisao() && lgpd.checked;
     btn.setAttribute('aria-disabled', String(!ready));
   };
 
@@ -379,6 +422,8 @@ body::before{
   const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch (_) {} };
 
   opts.forEach(i => i.addEventListener('change', () => { setError('decisao', ''); updateReady(); saveDraft(); }));
+  // a autorização não entra no rascunho: a pessoa marca de novo a cada envio
+  lgpd.addEventListener('change', () => { setError('lgpd', ''); updateReady(); });
   FIELDS.forEach(k => {
     const inp = $(`#${k}`);
     inp.addEventListener('input', () => { if (inp.getAttribute('aria-invalid') === 'true') check(k); updateReady(); saveDraft(); });
@@ -410,6 +455,7 @@ body::before{
       opts.forEach(i => (i.checked = i.value === d.decisao));
     }
   } catch (_) {}
+  lgpd.checked = false; // o navegador às vezes devolve a marca ao recarregar
   crescer();
   updateReady();
 
@@ -427,15 +473,18 @@ body::before{
     const ok = FIELDS.map(check);
     const dec = decisao();
     if (!dec) setError('decisao', 'Escolha uma das opções.');
+    if (!lgpd.checked) setError('lgpd', SEM_ACEITE);
     const firstBad = FIELDS[ok.indexOf(false)];
     if (firstBad) { $(`#${firstBad}`).focus(); return; }
     if (!dec) { opts[0].focus(); return; }
+    if (!lgpd.checked) { lgpd.focus(); return; }
 
     const nome = val('nome').replace(/\s+/g, ' ');
     const body = new URLSearchParams();
     body.append('nome', nome);
     body.append('whats', maskPhone(whats.value));
     body.append('decisao', dec);
+    body.append('lgpd', lgpd.value);              // número do texto que a pessoa aceitou
     body.append('site', $('#site').value);       // campo escondido contra robôs
 
     setBusy(true);
@@ -452,7 +501,7 @@ body::before{
   });
 
   $('#again').addEventListener('click', () => {
-    form.reset(); crescer(); FIELDS.forEach(k => setError(k, '')); setError('decisao', ''); updateReady();
+    form.reset(); crescer(); FIELDS.forEach(k => setError(k, '')); setError('decisao', ''); setError('lgpd', ''); updateReady();
     $('#done').hidden = true; form.hidden = false; $('#nome').focus();
   });
 })();
