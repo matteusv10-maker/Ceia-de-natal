@@ -594,6 +594,12 @@
     });
   }
   const encaminhados = () => S.pessoas.filter(p => p.depto && p.fica !== 'Não');
+  // todos os departamentos, na ordem da lista, mais algum antigo que ainda tenha gente
+  function nomesDeps(enc) {
+    const nomes = S.deps.slice();
+    enc.forEach(p => { if (nomes.indexOf(p.depto) < 0) nomes.push(p.depto); });
+    return nomes;
+  }
 
   function render() {
     if (document.body.dataset.tela !== 'app') return;
@@ -776,20 +782,21 @@
   }
 
   function renderDeps() {
-    if (!S.admin) { renderMeuDep(); return; }
     const enc = encaminhados();
+    $('d-exportar').hidden = !S.admin || !enc.length;
+    if (!S.admin) { renderMeuDep(); return; }
     const integrado = integrada;
     const semResp = enc.filter(p => !p.resp).length;
     const conferir = enc.filter(p => p.resp && !p.opiniao).length;
     const prontos = enc.filter(integrado).length;
     tx($('deps-topo'), enc.length
       ? [enc.length + (enc.length === 1 ? ' pessoa encaminhada' : ' pessoas encaminhadas'),
-        semResp ? semResp + ' sem responsável anotado' : '',
+        semResp ? semResp + ' sem responsável' : '',
         conferir ? conferir + ' para conferir a integração' : '',
-        prontos ? prontos + (prontos === 1 ? ' integrada' : ' integradas') : ''].filter(Boolean).join(' · ')
+        prontos ? prontos + (prontos === 1 ? ' integrada' : ' integradas') : ''].filter(Boolean)
+        .map(x => x.replace(/ /g, '\u00a0')).join('\u00a0· ') // a linha só quebra entre um número e outro
       : 'Quem escolher um departamento aparece aqui.');
-    const nomes = S.deps.slice();
-    enc.forEach(p => { if (nomes.indexOf(p.depto) < 0) nomes.push(p.depto); });
+    const nomes = nomesDeps(enc);
     // uma coluna por departamento, na ordem da lista; vazia mostra que ainda não chegou ninguém
     const quadro = h('div', { class: 'quadro quadro-deps' });
     nomes.forEach((dep, i) => {
@@ -1673,7 +1680,7 @@
     });
     m.replaceChildren(kpis, h('div', { class: 'cards' }, [cPassos, tempo.card, tipo.card, cReceb]));
     relatorio = {
-      nome: dep, per: per, total: total, pessoas: F.slice().sort((a, b) => (chegada(b) || 0) - (chegada(a) || 0) || porNome(a, b)),
+      nome: dep, per: per, total: total, pessoas: F.slice().sort(porChegada),
       tabelas: [
         { tit: 'Resumo', cab: ['Indicador', 'Pessoas', '% dos encaminhados'], linhas: [
           ['Encaminhados ao departamento', total, { pct: 1 }], ['Integrados', integ, { pct: integ / total }],
@@ -1687,14 +1694,33 @@
 
   /* ---------------- exportar em planilha ---------------- */
 
-  function folhasDe(R) {
-    const cel = (v, e) => (v && typeof v === 'object' ? 'pct' in v ? { v: v.pct, e: 'pct' } : { v: v.data, e: 'data' } : { v, e: e || (typeof v === 'number' ? 'num' : 'txt') });
+  const cel = (v, e) => (v && typeof v === 'object' ? 'pct' in v ? { v: v.pct, e: 'pct' } : { v: v.data, e: 'data' } : { v, e: e || (typeof v === 'number' ? 'num' : 'txt') });
+  const celData = ms => (ms ? { v: ms, e: 'data' } : cel(''));
+  function exportadoEm() {
     const agora = new Date();
+    return cel('Exportado em ' + dataBr(agora) + ' às ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + ' por ' + S.eu, 'sub');
+  }
+  const porChegada = (a, b) => (chegada(b) || 0) - (chegada(a) || 0) || porNome(a, b); // quem chegou por último vem primeiro
+
+  // as pessoas de um departamento, uma por linha; comDep: com a coluna do nome do departamento
+  function tabelaDep(pessoas, comDep) {
+    const cab = [['Nome', 30], ['WhatsApp', 18], ['Decisão', 18], ['Data da decisão', 13], ['Chegou ao departamento', 16], comDep ? ['Departamento', 22] : null,
+      ['Quem recebeu', 24], ['Situação', 26], ['O que está achando', 40], ['Observações', 44], ['Lista', 26]].filter(Boolean);
+    return {
+      larguras: cab.map(c => c[1]), cab: cab.map(c => cel(c[0], 'cab')),
+      linhas: pessoas.map(p => [
+        cel(p.nome, 'longo'), cel(p.whats), cel(DECISAO_CURTA[p.decisao] || p.decisao), celData(p.quando), celData(p.deptoEm), comDep ? cel(p.depto) : null,
+        cel(p.resp, 'longo'), cel(situacaoDep(p)), cel(p.opiniao, 'longo'), cel(p.obs, 'longo'), cel(p.origem, 'longo'),
+      ].filter(Boolean)),
+    };
+  }
+
+  function folhasDe(R) {
     const per = R.per.txt + (S.painel.periodo !== 'datas' && R.per.de != null ? ' (de ' + dataBr(R.per.de) + ' a ' + dataBr(R.per.ate) + ')' : '');
     const linhas = [
       [cel('DIM · ' + (R.pessoas ? R.nome : 'Painel geral' + (R.nome === 'Geral' ? '' : ': ' + R.nome)), 'titulo')],
       [cel((R.pessoas ? 'Encaminhamento ao departamento: ' : 'Data da decisão: ') + per.charAt(0).toLowerCase() + per.slice(1), 'sub')],
-      [cel('Exportado em ' + dataBr(agora) + ' às ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + ' por ' + S.eu, 'sub')],
+      [exportadoEm()],
     ];
     R.tabelas.forEach(t => {
       linhas.push([], [cel(t.tit, 'secao')], t.cab.map((c, i) => ({ v: c, e: i ? 'cabnum' : 'cab' })));
@@ -1702,28 +1728,102 @@
     });
     const folhas = [{ nome: 'Resumo', larguras: [38, 14, 20], linhas }];
     if (R.pessoas) {
-      const cab = ['Nome', 'WhatsApp', 'Decisão', 'Data da decisão', 'Chegou ao departamento', 'Departamento', 'Quem recebeu', 'Situação', 'O que está achando', 'Observações', 'Lista'];
-      folhas.push({
-        nome: 'Pessoas', larguras: [30, 18, 18, 13, 16, 22, 24, 26, 40, 44, 26], congelar: 1, filtro: true,
-        linhas: [cab.map(c => cel(c, 'cab'))].concat(R.pessoas.map(p => [
-          cel(p.nome, 'longo'), cel(p.whats), cel(DECISAO_CURTA[p.decisao] || p.decisao), p.quando ? { v: p.quando, e: 'data' } : cel(''), p.deptoEm ? { v: p.deptoEm, e: 'data' } : cel(''),
-          cel(p.depto), cel(p.resp, 'longo'), cel(situacaoDep(p)), cel(p.opiniao, 'longo'), cel(p.obs, 'longo'), cel(p.origem, 'longo'),
-        ])),
-      });
+      const t = tabelaDep(R.pessoas, true);
+      folhas.push({ nome: 'Pessoas', larguras: t.larguras, congelar: 1, filtro: true, linhas: [t.cab].concat(t.linhas) });
     }
+    if (R.gente) folhas.push(folhaPorDia(R.gente), folhaPessoas(R.gente));
     return folhas;
+  }
+
+  // aba Departamentos (admin): uma página por departamento, com as pessoas dele, e um resumo na primeira
+  function folhasDeps(enc) {
+    const grupos = nomesDeps(enc).map(dep => ({ dep, gente: enc.filter(p => p.depto === dep).sort(porChegada) }));
+    const conta = g => [g.length, g.filter(integrada).length, g.filter(p => p.resp && !p.opiniao).length, g.filter(p => !p.resp).length];
+    const resumo = {
+      nome: 'Resumo', larguras: [38, 14, 14, 16, 18],
+      linhas: [
+        [cel('DIM · Departamentos', 'titulo')],
+        [cel('Todas as pessoas encaminhadas, uma página por departamento', 'sub')],
+        [exportadoEm()], [],
+        ['Departamento', 'Encaminhados', 'Integrados', 'Para conferir', 'Sem responsável'].map((c, i) => cel(c, i ? 'cabnum' : 'cab')),
+      ].concat(grupos.map(g => [cel(g.dep)].concat(conta(g.gente).map(n => cel(n)))), [[cel('Total')].concat(conta(enc).map(n => cel(n)))]),
+    };
+    return [resumo].concat(grupos.map(g => {
+      const t = tabelaDep(g.gente, false);
+      return {
+        nome: g.dep, larguras: t.larguras, congelar: 2, filtro: g.gente.length > 0, juntar: [[0, 0, t.cab.length - 1]],
+        linhas: [[cel(g.dep + ' · ' + plural(g.gente.length, 'pessoa', 'pessoas'), 'dia')], t.cab].concat(g.gente.length ? t.linhas : [[cel('Ninguém ainda')]]),
+      };
+    }));
+  }
+
+  // painel geral: cada dia (data da decisão) é um bloco de colunas, um ao lado do outro, com as pessoas daquele dia embaixo
+  function folhaPorDia(gente) {
+    const cab = [['Nome', 30], ['WhatsApp', 18], ['Decisão', 17], ['Etapa', 27], ['Departamento', 21], ['Quem recebeu', 24]];
+    const dias = new Map();
+    gente.forEach(p => {
+      const k = p.quando ? diaIni(p.quando).getTime() : 0;
+      if (!dias.has(k)) dias.set(k, []);
+      dias.get(k).push(p);
+    });
+    // do primeiro dia para o último; quem não tem data fica no fim
+    const ordem = Array.from(dias.keys()).sort((a, b) => (a || Infinity) - (b || Infinity));
+    const linhas = [[], []];
+    const larguras = [];
+    const juntar = [];
+    ordem.forEach((k, i) => {
+      const c0 = i * (cab.length + 1); // uma coluna estreita separa um dia do outro
+      const lista = dias.get(k);
+      if (i) larguras[c0 - 1] = 3;
+      const semana = k ? new Date(k).toLocaleDateString('pt-BR', { weekday: 'long' }) : '';
+      linhas[0][c0] = cel((k ? dataBr(k) + ' · ' + semana : 'Sem data') + ' · ' + plural(lista.length, 'pessoa', 'pessoas'), 'dia');
+      juntar.push([0, c0, c0 + cab.length - 1]);
+      cab.forEach((c, j) => { linhas[1][c0 + j] = cel(c[0], 'cab'); larguras[c0 + j] = c[1]; });
+      lista.forEach((p, n) => {
+        const l = linhas[n + 2] || (linhas[n + 2] = []);
+        [cel(p.nome, 'longo'), cel(p.whats), cel(DECISAO_CURTA[p.decisao] || p.decisao), cel(nomeEtapa(etapa(p)), 'longo'),
+          cel(p.fica === 'Sim' ? p.depto : ''), cel(p.fica === 'Sim' ? p.resp : '', 'longo')].forEach((c, j) => { l[c0 + j] = c; });
+      });
+    });
+    // Array.from preenche os espaços entre os blocos (map pula posição vazia)
+    return { nome: 'Pessoas por dia', larguras: Array.from(larguras), linhas: linhas.map(l => Array.from(l)), juntar, congelar: 2, larga: true };
+  }
+
+  // as mesmas pessoas em lista, uma por linha, com todas as respostas e filtro em cada coluna
+  function folhaPessoas(gente) {
+    const cab = [['Nome', 30], ['WhatsApp', 18], ['Decisão', 17], ['Data da decisão', 13], ['Etapa', 27], ['Boas-vindas', 13], ['Respondeu', 12], ['Vai ficar', 10],
+      ['Departamento', 22], ['Quem recebeu', 24], ['O que está achando', 40], ['Por que não vai ficar', 34], ['Onde mora', 24], ['Para qual igreja vai', 26], ['Observações', 44], ['Lista', 26]];
+    return {
+      nome: 'Lista completa', larguras: cab.map(c => c[1]), congelar: 1, filtro: true,
+      linhas: [cab.map(c => cel(c[0], 'cab'))].concat(gente.map(p => {
+        const fica = p.fica === 'Sim';
+        const nao = p.fica === 'Não';
+        return [cel(p.nome, 'longo'), cel(p.whats), cel(DECISAO_CURTA[p.decisao] || p.decisao), celData(p.quando), cel(nomeEtapa(etapa(p)), 'longo'),
+          cel(p.boas), cel(p.resposta), cel(p.fica), cel(fica ? p.depto : ''), cel(fica ? p.resp : '', 'longo'), cel(fica ? p.opiniao : '', 'longo'),
+          cel(nao ? p.motivo : '', 'longo'), cel(nao ? p.mora : '', 'longo'), cel(nao ? p.igreja : '', 'longo'), cel(p.obs, 'longo'), cel(p.origem, 'longo')];
+      })),
+    };
   }
 
   async function exportar() {
     const R = relatorio;
     if (!R || !R.total) return;
-    const nome = ('DIM - ' + R.nome + ' - ' + dataBr(Date.now())).replace(/[\\/:*?"<>|]/g, '-') + '.xlsx';
+    await baixar(R.nome, () => folhasDe(R), R.pessoas || R.gente ? R.total : 0);
+  }
+  async function exportarDeps() {
+    const enc = S.admin ? encaminhados() : [];
+    if (enc.length) await baixar('Departamentos', () => folhasDeps(enc), enc.length);
+  }
+
+  // pessoas: quantas vão na planilha (0 = só números)
+  async function baixar(titulo, folhas, pessoas) {
+    const nome = ('DIM - ' + titulo + ' - ' + dataBr(Date.now())).replace(/[\\/:*?"<>|]/g, '-') + '.xlsx';
     let arq;
-    try { arq = new File([window.PlanilhaDIM.montar(folhasDe(R))], nome, { type: window.PlanilhaDIM.MIME }); } catch (e) {
+    try { arq = new File([window.PlanilhaDIM.montar(folhas())], nome, { type: window.PlanilhaDIM.MIME }); } catch (e) {
       aviso('Não deu para montar a planilha. Atualize a página e tente de novo.');
       return;
     }
-    const pronto = () => aviso(R.pessoas ? 'Planilha pronta com ' + plural(R.total, 'pessoa', 'pessoas') + '. Tem dados pessoais: guarde com cuidado.' : 'Planilha pronta com os números do painel.', null, null, 6000);
+    const pronto = () => aviso(pessoas ? 'Planilha pronta com ' + plural(pessoas, 'pessoa', 'pessoas') + '. Tem dados pessoais: guarde com cuidado.' : 'Planilha pronta com os números do painel.', null, null, 6000);
     // no iPhone, abre a folha de compartilhar do aparelho (salvar em Arquivos, abrir no app de planilhas)
     if (!listaPropria() && navigator.canShare && navigator.canShare({ files: [arq] })) {
       try { await navigator.share({ files: [arq] }); pronto(); return; } catch (e) { if (e && e.name === 'AbortError') return; }
@@ -1851,9 +1951,9 @@
       { id: 'c-equipe', largo: true });
 
     m.replaceChildren(kpis, h('div', { class: 'cards' }, [cJornada, tempo.card, tipo.card, cDep, ATENDIMENTO ? cEquipe : null]));
-    // o que vai para a planilha é o que está na tela: no painel geral, só os números, sem o nome de ninguém
+    // vão para a planilha os números da tela e, para o admin (o único que vê este painel), as pessoas que eles contam
     relatorio = {
-      nome: P.dep === SEM_DEP ? 'Sem departamento ainda' : 'Geral', per: per, total: total, pessoas: null,
+      nome: P.dep === SEM_DEP ? 'Sem departamento ainda' : 'Geral', per: per, total: total, pessoas: null, gente: S.admin ? F.slice().sort(porData) : null,
       tabelas: [
         { tit: 'Resumo', cab: ['Indicador', 'Pessoas', '% das decisões'], linhas: [
           ['Decisões', total, { pct: 1 }], ['Chegaram ao departamento', noDep, { pct: noDep / total }],
@@ -1900,6 +2000,7 @@
     const limparPainel = () => { S.painel = Object.assign({}, PAINEL_PADRAO); renderPainel(); $('f-periodo').focus(); };
     $('f-limpar').addEventListener('click', limparPainel);
     $('f-exportar').addEventListener('click', exportar);
+    $('d-exportar').addEventListener('click', exportarDeps);
     const m = $('metricas');
     const alvo = e => { const el = e.target.closest && e.target.closest('[data-dica]'); return el && m.contains(el) ? el : null; };
     m.addEventListener('pointerover', e => { if (e.pointerType !== 'touch') { const el = alvo(e); if (el) mostrarDica(el); } });

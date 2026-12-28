@@ -1,13 +1,14 @@
 /* DIM · monta uma planilha do Excel (.xlsx) no próprio aparelho, sem biblioteca e sem mandar nada para fora.
  * Um .xlsx é um .zip com arquivos XML dentro. Todo texto entra como texto (nunca vira fórmula).
- * Uso: PlanilhaDIM.montar([{ nome, larguras, linhas, congelar, filtro }]) devolve os bytes do arquivo.
- * linhas: lista de linhas; cada célula é null ou { v: valor, e: estilo } (estilos: ver ESTILOS). */
+ * Uso: PlanilhaDIM.montar([{ nome, larguras, linhas, congelar, filtro, juntar, larga }]) devolve os bytes do arquivo.
+ * linhas: lista de linhas; cada célula é null ou { v: valor, e: estilo } (estilos: ver ESTILOS).
+ * juntar: lista de [linha, primeira coluna, última coluna], contadas do 0. larga: imprime em várias páginas, sem encolher. */
 (function (raiz) {
   'use strict';
   const MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const te = new TextEncoder();
   // a posição na lista é o número do estilo dentro do arquivo; o primeiro vale para toda célula vazia (sem linha)
-  const ESTILOS = ['vazia', 'txt', 'titulo', 'sub', 'secao', 'cab', 'longo', 'num', 'pct', 'data', 'cabnum'];
+  const ESTILOS = ['vazia', 'txt', 'titulo', 'sub', 'secao', 'cab', 'longo', 'num', 'pct', 'data', 'cabnum', 'dia'];
 
   const xml = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -52,8 +53,10 @@
       '<cols>' + (f.larguras || [20]).map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols>' +
       '<sheetData>' + corpo + '</sheetData>' +
       (f.filtro && n ? '<autoFilter ref="A' + n + ':' + coluna(maior - 1) + Math.max(n, f.linhas.length) + '"/>' : '') +
+      (f.juntar && f.juntar.length ? '<mergeCells count="' + f.juntar.length + '">' + f.juntar.map(j =>
+        '<mergeCell ref="' + coluna(j[1]) + (j[0] + 1) + ':' + coluna(j[2]) + (j[0] + 1) + '"/>').join('') + '</mergeCells>' : '') +
       '<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>' +
-      '<pageSetup paperSize="9" orientation="' + (maior > 5 ? 'landscape' : 'portrait') + '" fitToHeight="0"/></worksheet>';
+      '<pageSetup paperSize="9" orientation="' + (maior > 5 ? 'landscape' : 'portrait') + '"' + (f.larga ? ' fitToWidth="0"' : '') + ' fitToHeight="0"/></worksheet>';
   }
 
   const FONTE = (tam, cor, negrito) => '<font>' + (negrito ? '<b/>' : '') + '<sz val="' + tam + '"/><color rgb="FF' + cor + '"/><name val="Calibri"/><family val="2"/></font>';
@@ -62,8 +65,9 @@
   const ESTILO = CAB + '<styleSheet xmlns="' + NS + '">' +
     '<numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts>' +
     '<fonts count="5">' + FONTE(11, '1D1D1F') + FONTE(16, '1D1D1F', 1) + FONTE(10, '6E6E73') + FONTE(12, '1D1D1F', 1) + FONTE(11, 'FFFFFF', 1) + '</fonts>' +
-    '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
-    '<fill><patternFill patternType="solid"><fgColor rgb="FF2B3A8C"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+    '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FF2B3A8C"/><bgColor indexed="64"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFE4E8FB"/><bgColor indexed="64"/></patternFill></fill></fills>' +
     '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>' +
     '<border><left/><right/><top/><bottom style="thin"><color rgb="FFE3E3E8"/></bottom><diagonal/></border></borders>' +
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
@@ -79,6 +83,7 @@
       xf(9, 0, 0, 1, 'vertical="top" horizontal="right"'), // pct
       xf(164, 0, 0, 1, 'vertical="top" horizontal="left"'), // data
       xf(0, 4, 2, 0, 'vertical="center" horizontal="right" wrapText="1"'), // cabnum
+      xf(0, 3, 3, 0, 'vertical="center" horizontal="left"'), // dia
     ].join('') + '</cellXfs>' +
     '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 

@@ -19,9 +19,9 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <!-- abre a conexão com o servidor enquanto a página carrega: entrar e atualizar ficam mais rápidos -->
 <link rel="preconnect" href="https://dim-sistema.dim-sistema.workers.dev" crossorigin>
-<link rel="stylesheet" href="app.css?v=19">
-<script src="planilha.js?v=1" defer></script>
-<script src="app.js?v=18" defer></script>
+<link rel="stylesheet" href="app.css?v=20">
+<script src="planilha.js?v=2" defer></script>
+<script src="app.js?v=19" defer></script>
 </head>
 <body class="azul" data-tela="carregando">
 <div class="fundo" aria-hidden="true"></div>
@@ -200,7 +200,13 @@
     </section>
 
     <section id="painel-deps" class="painel" role="tabpanel" aria-labelledby="aba-deps" hidden>
-      <p class="status" id="deps-topo"></p>
+      <div class="deps-linha">
+        <p class="status" id="deps-topo"></p>
+        <button type="button" class="exportar" id="d-exportar" hidden>
+          <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-sheet"/></svg>
+          <span>Exportar planilha</span>
+        </button>
+      </div>
       <div id="deps" class="lista"></div>
     </section>
 

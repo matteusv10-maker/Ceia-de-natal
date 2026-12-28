@@ -667,6 +667,7 @@ body[data-ficha="aberta"] .aviso{bottom:calc(20px + var(--seguro-b))}
 }
 @media (max-width:370px){
   .conteudo{padding-left:12px;padding-right:12px}
+  .quadro{margin:0 -12px;padding-left:12px;padding-right:12px;scroll-padding-inline:12px} /* a mesma borda da tela: não passa dela */
   .titulo{font-size:1.875rem}
   .seg button{font-size:.875rem;gap:4px}
   .marca-ad{height:36px}
@@ -1069,6 +1070,10 @@ html .kcol{box-shadow:inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 1px rgba(25
 .exportar[hidden]{display:none}
 .exportar .ic{flex:none;width:18px;height:18px}
 .exportar:active{transform:scale(.98)}
+/* topo de Departamentos: o resumo e, para o admin, a planilha com uma página por departamento */
+.deps-linha{flex:none;display:flex;flex-wrap:wrap;align-items:center;column-gap:16px}
+.deps-linha .status{flex:1 1 auto}
+.deps-linha .exportar{margin-top:14px}
 .eq-dep{display:inline-flex;align-items:center;gap:6px;margin-top:3px;font-size:var(--fs-nota);font-weight:600;line-height:1.3;color:var(--txt)}
 .eq-dep .ic{flex:none;width:14px;height:14px;color:var(--ok)}
 .eq-dep.sem,.eq-dep.sem .ic{color:var(--warn)}
@@ -1083,6 +1088,9 @@ html .kcol{box-shadow:inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 1px rgba(25
 @media (min-width:1024px){
   .exportar{flex:0 0 auto;min-height:28px;margin-left:auto;gap:6px;padding:0 12px;border-radius:7px;font-size:var(--fs-corpo)}
   .exportar .ic{width:14px;height:14px}
+  .deps-linha{flex-wrap:nowrap;margin:6px 0 8px}
+  .deps-linha .status{flex:0 1 auto}
+  .deps-linha .exportar{margin-top:0}
   .quadro-meu .kcol{flex:1 1 0;max-width:420px}
   .abas:has(.tres){width:auto} /* a largura de 440px é só da barra do celular */
   .eq-dep{gap:5px;margin-top:2px}
@@ -1094,3 +1102,15 @@ html .kcol{box-shadow:inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 0 1px rgba(25
   .eq-depto .filtro{min-height:32px;border-radius:7px;background:rgba(0,0,0,.28)}
   .eq-depto .filtro-val{max-width:none}
 }
+
+/* ---------- celular e tablet: o topo das telas, os números e os títulos dos cartões ficam no meio ----------
+   (o que é lista continua à esquerda: cartões de pessoas, barras, tabelas e a equipe) */
+@media (max-width:1023px){
+  .titulo,.status,.kpi,.card-cab,.card-nota,.card-vazio{text-align:center;text-wrap:balance}
+  .kpi-rot{justify-content:center}
+  .eq-cab{flex-direction:column;align-items:center;gap:14px}
+  .legenda{justify-content:center}
+  .ver-tabela{text-align:center}
+  .limpar{margin:0 auto}
+}
+@media (max-width:370px){.kpi-rot{align-items:center}}
