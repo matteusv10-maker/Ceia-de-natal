@@ -18,9 +18,9 @@
   const ID_OK = /^[0-9a-f]{32}$/;
   const NS = 'http://www.w3.org/2000/svg';
   const SIM_NAO = ['Sim', 'Não'];
-  const DECISOES = ['Aceitei a Jesus', 'Me reconciliei', 'Quero ser membro', 'Sou visitante'];
-  const DECISAO_CURTA = { 'Aceitei a Jesus': 'Aceitou Jesus', 'Me reconciliei': 'Reconciliou', 'Quero ser membro': 'Quer ser membro', 'Sou visitante': 'Visitante' };
-  const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'depto', 'resp', 'opiniao', 'motivo', 'mora', 'igreja', 'atendente', 'atualizado', 'nasc', 'obs', 'editado', 'vem'];
+  const DECISOES = ['Aceitei a Jesus', 'Me reconciliei', 'Quero ser membro'];
+  const DECISAO_CURTA = { 'Aceitei a Jesus': 'Aceitou Jesus', 'Me reconciliei': 'Reconciliou', 'Quero ser membro': 'Quer ser membro' };
+  const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'depto', 'resp', 'opiniao', 'motivo', 'mora', 'igreja', 'atendente', 'atualizado', 'nasc', 'obs', 'editado'];
   const OBS_MAX = 1000;
   const NINGUEM = '\u0000ninguem';
   const SEM_DEP = '\u0000sem';
@@ -758,7 +758,7 @@
       const doGrupo = lista.filter(p => etapa(p) === et.k).sort(porData);
       const cartoes = doGrupo.map(p => concluida(p) && et.k === 'dep' ? cartao(p, 'Integrado', 'feito', tagDepto(p)) : cartao(p, proximoTexto(p), '', tagDepto(p)));
       quadro.append(coluna(et.k, et.nome, iconeEtapa(et.k), cartoes,
-        i === 0 && !S.pessoas.length ? 'Quem preencher a página aparece aqui.' : 'Ninguém nesta etapa'));
+        i === 0 && !S.pessoas.length ? 'Quem registrar uma decisão aparece aqui.' : 'Ninguém nesta etapa'));
     });
     montarQuadro(el, quadro, 'pessoas');
   }
@@ -903,8 +903,7 @@
     corpo.append(h('header', { class: 'pessoa-cab' }, [
       h('h2', { id: 'ficha-nome', tabindex: '-1', text: p.nome }),
       h('p', { class: 'pessoa-meta' }, [tagDepto(p), tagDecisao(p.decisao), h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta })]),
-      p.quando ? h('p', { class: 'pessoa-data', text: (p.decisao === 'Sou visitante' ? 'Visitou em ' : 'Decidiu em ') + dataBr(p.quando) + ' · ' + textoDias(p) }) : null,
-      p.vem ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'Igreja de origem: ' + p.vem }) : null,
+      p.quando ? h('p', { class: 'pessoa-data', text: 'Decidiu em ' + dataBr(p.quando) + ' · ' + textoDias(p) }) : null,
       S.admin && p.adicionado ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No sistema desde ' + dataBr(p.adicionado) }) : null,
       !S.admin && p.deptoEm ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No departamento desde ' + dataBr(p.deptoEm) }) : null,
       p.naPlanilha ? null : h('p', { class: 'pessoa-fora', text: 'Esta linha saiu da planilha. A cópia continua guardada no sistema.' }),
@@ -1705,12 +1704,12 @@
 
   // as pessoas de um departamento, uma por linha; comDep: com a coluna do nome do departamento
   function tabelaDep(pessoas, comDep) {
-    const cab = [['Nome', 30], ['WhatsApp', 18], ['Decisão', 18], ['Igreja de origem', 28], ['Data da decisão', 13], ['Chegou ao departamento', 16], comDep ? ['Departamento', 22] : null,
+    const cab = [['Nome', 30], ['WhatsApp', 18], ['Decisão', 18], ['Data da decisão', 13], ['Chegou ao departamento', 16], comDep ? ['Departamento', 22] : null,
       ['Quem recebeu', 24], ['Situação', 26], ['O que está achando', 40], ['Observações', 44], ['Lista', 26]].filter(Boolean);
     return {
       larguras: cab.map(c => c[1]), cab: cab.map(c => cel(c[0], 'cab')),
       linhas: pessoas.map(p => [
-        cel(p.nome, 'longo'), cel(p.whats), cel(DECISAO_CURTA[p.decisao] || p.decisao), cel(p.vem, 'longo'), celData(p.quando), celData(p.deptoEm), comDep ? cel(p.depto) : null,
+        cel(p.nome, 'longo'), cel(p.whats), cel(DECISAO_CURTA[p.decisao] || p.decisao), celData(p.quando), celData(p.deptoEm), comDep ? cel(p.depto) : null,
         cel(p.resp, 'longo'), cel(situacaoDep(p)), cel(p.opiniao, 'longo'), cel(p.obs, 'longo'), cel(p.origem, 'longo'),
       ].filter(Boolean)),
     };
@@ -1792,14 +1791,14 @@
 
   // as mesmas pessoas em lista, uma por linha, com todas as respostas e filtro em cada coluna
   function folhaPessoas(gente) {
-    const cab = [['Nome', 30], ['WhatsApp', 18], ['Decisão', 17], ['Igreja de origem', 28], ['Data da decisão', 13], ['Etapa', 27], ['Boas-vindas', 13], ['Respondeu', 12], ['Vai ficar', 10],
+    const cab = [['Nome', 30], ['WhatsApp', 18], ['Decisão', 17], ['Data da decisão', 13], ['Etapa', 27], ['Boas-vindas', 13], ['Respondeu', 12], ['Vai ficar', 10],
       ['Departamento', 22], ['Quem recebeu', 24], ['O que está achando', 40], ['Por que não vai ficar', 34], ['Onde mora', 24], ['Para qual igreja vai', 26], ['Observações', 44], ['Lista', 26]];
     return {
       nome: 'Lista completa', larguras: cab.map(c => c[1]), congelar: 1, filtro: true,
       linhas: [cab.map(c => cel(c[0], 'cab'))].concat(gente.map(p => {
         const fica = p.fica === 'Sim';
         const nao = p.fica === 'Não';
-        return [cel(p.nome, 'longo'), cel(p.whats), cel(DECISAO_CURTA[p.decisao] || p.decisao), cel(p.vem, 'longo'), celData(p.quando), cel(nomeEtapa(etapa(p)), 'longo'),
+        return [cel(p.nome, 'longo'), cel(p.whats), cel(DECISAO_CURTA[p.decisao] || p.decisao), celData(p.quando), cel(nomeEtapa(etapa(p)), 'longo'),
           cel(p.boas), cel(p.resposta), cel(p.fica), cel(fica ? p.depto : ''), cel(fica ? p.resp : '', 'longo'), cel(fica ? p.opiniao : '', 'longo'),
           cel(nao ? p.motivo : '', 'longo'), cel(nao ? p.mora : '', 'longo'), cel(nao ? p.igreja : '', 'longo'), cel(p.obs, 'longo'), cel(p.origem, 'longo')];
       })),
@@ -1855,16 +1854,16 @@
     relatorio = null;
     $('f-exportar').hidden = !total;
     const filtrando = P.periodo !== 'tudo' || !!P.pessoa || !!P.dep;
-    resumoPainel((filtrando ? 'Com os filtros: ' + plural(total, 'pessoa', 'pessoas') + ' de ' + fmt(S.pessoas.length)
-        : plural(total, 'pessoa', 'pessoas') + ' no sistema'));
+    resumoPainel((filtrando ? 'Com os filtros: ' + plural(total, 'decisão', 'decisões') + ' de ' + fmt(S.pessoas.length)
+        : plural(total, 'decisão', 'decisões') + ' no sistema'));
 
     const noDep = F.filter(p => etapa(p) === 'dep').length;
     const andamento = F.filter(p => !concluida(p)).length;
     const livres = F.filter(p => !concluida(p) && !p.atendente).length;
     const paradas = F.filter(atrasado).length;
     const kpis = h('div', { class: 'kpis' + (ATENDIMENTO ? '' : ' kpis-4') }, [
-      kpi('Pessoas', total, 'heroi', null, per.txt),
-      kpi('Chegaram ao departamento', noDep, '', null, total ? pct(noDep, total) + '% das pessoas' : 'ninguém ainda'),
+      kpi('Decisões', total, 'heroi', null, per.txt),
+      kpi('Chegaram ao departamento', noDep, '', null, total ? pct(noDep, total) + '% das decisões' : 'nenhuma decisão'),
       kpi('Em andamento', andamento, '', null, 'jornada ainda aberta'),
       !ATENDIMENTO ? null : kpi('Sem atendente', livres, livres ? 'alerta' : '', livres ? 'triangle-alert' : null, livres ? 'precisam de alguém da equipe' : 'todas com alguém'),
       kpi('Paradas há 30 dias ou mais', paradas, paradas ? 'alerta' : '', paradas ? 'clock' : null, paradas ? 'jornada sem terminar' : 'nenhuma parada'),
@@ -1873,8 +1872,8 @@
     if (!total) {
       m.replaceChildren(kpis, h('div', { class: 'vazio' }, [
         icone('chart-column'),
-        h('h2', { text: S.pessoas.length ? 'Nada com esses filtros' : 'Ainda não há ninguém' }),
-        h('p', { text: S.pessoas.length ? ATENDIMENTO ? 'Mude o período, a pessoa ou o departamento.' : 'Mude o período ou o departamento.' : 'Quando alguém preencher a página, os números aparecem aqui.' }),
+        h('h2', { text: S.pessoas.length ? 'Nada com esses filtros' : 'Ainda não há decisões' }),
+        h('p', { text: S.pessoas.length ? ATENDIMENTO ? 'Mude o período, a pessoa ou o departamento.' : 'Mude o período ou o departamento.' : 'Quando alguém enviar uma decisão pela página, os números aparecem aqui.' }),
         S.pessoas.length ? h('button', { type: 'button', class: 'btn-sec', 'data-acao': 'limpar-painel', text: 'Limpar filtros' }) : null,
       ]));
       return;
@@ -1882,7 +1881,7 @@
 
     // 1. jornada
     const passos = [
-      ['Pessoas registradas', total],
+      ['Decisões', total],
       ['Boas-vindas enviadas', F.filter(p => p.boas === 'Sim').length],
       ['Responderam', F.filter(p => p.resposta === 'Sim').length],
       ['Vão ficar na AD Brás', F.filter(p => p.fica === 'Sim').length],
@@ -1891,15 +1890,15 @@
     ];
     const naoFicam = F.filter(p => p.fica === 'Não').length;
     const cJornada = card('Jornada', 'Quantas pessoas passaram por cada etapa', barras(passos.map(x => ({
-      rot: x[0], n: x[1], dica: x[0] + ': ' + plural(x[1], 'pessoa', 'pessoas') + ' · ' + pct(x[1], total) + '% das pessoas',
+      rot: x[0], n: x[1], dica: x[0] + ': ' + plural(x[1], 'pessoa', 'pessoas') + ' · ' + pct(x[1], total) + '% das decisões',
     })), total), {
       id: 'c-jornada',
       nota: naoFicam ? (naoFicam === 1 ? '1 pessoa disse que não vai ficar na AD Brás.' : fmt(naoFicam) + ' pessoas disseram que não vão ficar na AD Brás.') : '',
-      tabela: tabela(['Etapa', 'Pessoas', '% do total'], passos.map(x => [x[0], fmt(x[1]), pct(x[1], total) + '%'])),
+      tabela: tabela(['Etapa', 'Pessoas', '% das decisões'], passos.map(x => [x[0], fmt(x[1]), pct(x[1], total) + '%'])),
     });
 
     // 2. ao longo do tempo e 3. tipo de decisão
-    const tempo = cardTempo(F, per, p => p.quando, 'Pessoas', 'pessoa', 'pessoas', 'Quem não tem data não entra aqui.');
+    const tempo = cardTempo(F, per, p => p.quando, 'Decisões', 'decisão', 'decisões', 'As decisões sem data não entram aqui.');
     const tipo = cardTipo(F, false);
 
     // 4. por departamento
@@ -1956,11 +1955,11 @@
     relatorio = {
       nome: P.dep === SEM_DEP ? 'Sem departamento ainda' : 'Geral', per: per, total: total, pessoas: null, gente: S.admin ? F.slice().sort(porData) : null,
       tabelas: [
-        { tit: 'Resumo', cab: ['Indicador', 'Pessoas', '% do total'], linhas: [
-          ['Pessoas registradas', total, { pct: 1 }], ['Chegaram ao departamento', noDep, { pct: noDep / total }],
+        { tit: 'Resumo', cab: ['Indicador', 'Pessoas', '% das decisões'], linhas: [
+          ['Decisões', total, { pct: 1 }], ['Chegaram ao departamento', noDep, { pct: noDep / total }],
           ['Em andamento', andamento, { pct: andamento / total }], ['Paradas há 30 dias ou mais', paradas, { pct: paradas / total }],
         ] },
-        { tit: 'Jornada', cab: ['Etapa', 'Pessoas', '% do total'], linhas: passos.map(x => [x[0], x[1], { pct: x[1] / total }]).concat([['Não vão ficar na AD Brás', naoFicam, { pct: naoFicam / total }]]) },
+        { tit: 'Jornada', cab: ['Etapa', 'Pessoas', '% das decisões'], linhas: passos.map(x => [x[0], x[1], { pct: x[1] / total }]).concat([['Não vão ficar na AD Brás', naoFicam, { pct: naoFicam / total }]]) },
         tempo.tabela, tipo.tabela,
         comGente.length ? { tit: 'Por departamento', cab: ['Departamento', 'Pessoas', 'Sem quem recebeu'], linhas: comGente.map(x => [x.rot, x.n, x.sem]) } : null,
       ].filter(Boolean),
