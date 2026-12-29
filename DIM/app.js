@@ -28,6 +28,8 @@
   // quem da equipe atende cada pessoa (Comigo, Sem atendente, passar o atendimento, números por pessoa da equipe):
   // oculto por enquanto; com true, tudo volta a aparecer. Nada foi apagado no servidor
   const ATENDIMENTO = false;
+  // acesso de quem faz o atendimento geral: vê todas as pessoas e preenche a ficha inteira, sem painel, equipe nem apagar
+  const ATENDE = 'Atendimento';
   // boas-vindas: o texto oficial de cada lista, no masculino e no feminino. É a única etapa com mensagem pronta,
   // e quem envia não se identifica
   const BOAS_VINDAS = [{
@@ -74,7 +76,7 @@
 
   const PAINEL_PADRAO = { periodo: 'tudo', de: '', ate: '', pessoa: '', dep: '' };
   const S = {
-    token: '', eu: '', usuario: '', admin: false, depto: '', pessoas: [], equipe: [], deps: [], curto: {}, ultima: 0, offline: false, versao: '',
+    token: '', eu: '', usuario: '', admin: false, geral: false, depto: '', pessoas: [], equipe: [], deps: [], curto: {}, ultima: 0, offline: false, versao: '',
     variasFontes: false, modo: 'numeros', eq: null, eqErro: '', eqCarregando: false, eqAberto: '', eqNovo: false, eqNome: '',
     eqAdminNovo: false, eqDepNovo: '', eqEnviando: false, acessoNovo: null,
     aba: 'pessoas', filtro: 'todos', busca: '', painel: Object.assign({}, PAINEL_PADRAO),
@@ -268,7 +270,7 @@
   /* ---------------- regras da jornada ---------------- */
 
   function etapa(p) {
-    if (!S.admin) return p.resp ? 'dep' : 'encaminhar'; // no departamento, a jornada começa quando a pessoa chega
+    if (!S.geral) return p.resp ? 'dep' : 'encaminhar'; // no departamento, a jornada começa quando a pessoa chega
     if (p.fica === 'Não') return 'nao';
     if (p.fica === 'Sim') return p.depto && p.resp ? 'dep' : 'encaminhar';
     if (p.resposta === 'Sim') return 'conversa';
@@ -277,7 +279,7 @@
   }
   // a próxima pergunta sem resposta ('' = jornada concluída)
   function falta(p) {
-    if (!S.admin) return !p.resp ? 'resp' : !p.opiniao ? 'opiniao' : '';
+    if (!S.geral) return !p.resp ? 'resp' : !p.opiniao ? 'opiniao' : '';
     if (p.fica === 'Não') return !p.motivo ? 'motivo' : !p.mora ? 'mora' : !p.igreja ? 'igreja' : '';
     if (p.fica === 'Sim') return !p.depto ? 'depto' : !p.resp ? 'resp' : !p.opiniao ? 'opiniao' : '';
     if (p.resposta === 'Sim') return 'fica';
@@ -310,7 +312,7 @@
   }
   // o departamento para onde a pessoa foi encaminhada (null enquanto ninguém escolheu)
   function tagDepto(p) {
-    return (p.fica === 'Sim' || !S.admin) && p.depto ? h('span', { class: 'tag tag-dep', title: p.depto }, [icone('building-2'), h('span', { text: p.depto })]) : null;
+    return (p.fica === 'Sim' || !S.geral) && p.depto ? h('span', { class: 'tag tag-dep', title: p.depto }, [icone('building-2'), h('span', { text: p.depto })]) : null;
   }
   // o andamento dentro do departamento e a data em que a pessoa chegou lá (sem ela, vale a data da decisão)
   const integrada = p => !!(p.resp && p.opiniao);
@@ -367,17 +369,18 @@
       S.eu = r.eu.nome;
       S.usuario = typeof r.eu.usuario === 'string' ? r.eu.usuario : '';
       S.admin = r.eu.admin === true;
-      S.depto = !S.admin && typeof r.eu.depto === 'string' ? limpar(r.eu.depto, 60) : '';
+      S.geral = S.admin || r.eu.geral === true;
+      S.depto = !S.geral && typeof r.eu.depto === 'string' ? limpar(r.eu.depto, 60) : '';
       S.desde = Number(r.eu.desde) > 1.7e12 ? Number(r.eu.desde) : 0; // conta sem data certa: não mostra
     }
     ajustarAcesso();
     S.ultima = Date.now();
     S.offline = false;
   }
-  // quem não é admin tem só o próprio departamento: sem a aba Pessoas e sem a equipe
+  // atendimento: Pessoas e Departamentos, sem o painel. Quem é de um departamento: só ele, sem a aba Pessoas. Só admin vê a equipe
   function ajustarAcesso() {
     if (S.admin) return;
-    if (S.aba === 'pessoas' || (S.aba === 'painel' && !S.depto)) S.aba = 'deps';
+    if (S.geral) { if (S.aba === 'painel') S.aba = 'pessoas'; } else if (S.aba === 'pessoas' || (S.aba === 'painel' && !S.depto)) S.aba = 'deps';
     S.modo = 'numeros';
     S.eq = null;
     S.acessoNovo = null;
@@ -524,10 +527,10 @@
     try {
       const r = await api({ acao: 'dados', token: S.token, desde: S.versao });
       if (r.ok) {
-        const eraAdmin = S.admin;
+        const era = S.admin + '|' + S.geral;
         aplicarDados(r);
         atualizarEu();
-        if (r.igual !== true || eraAdmin !== S.admin) render(); else status();
+        if (r.igual !== true || era !== S.admin + '|' + S.geral) render(); else status();
         if (manual) aviso('Lista atualizada');
       } else if (manual) {
         aviso(msgDe(r, 'Não deu para atualizar agora.'));
@@ -552,8 +555,8 @@
   /* ---------------- status e avisos ---------------- */
 
   function status(txt) {
-    const el = $(S.admin ? 'status' : 'deps-topo'); // o departamento tem o aviso no topo do próprio quadro
-    if (!S.admin && !S.depto) { tx(el, ''); return; }
+    const el = $(S.geral ? 'status' : 'deps-topo'); // o departamento tem o aviso no topo do próprio quadro
+    if (!S.geral && !S.depto) { tx(el, ''); return; }
     el.classList.toggle('alerta', !txt && S.offline);
     if (txt) { tx(el, txt); return; }
     if (S.pendentes) { tx(el, 'Salvando…'); return; }
@@ -607,9 +610,9 @@
   function render() {
     if (document.body.dataset.tela !== 'app') return;
     ajustarAcesso();
-    const meuDep = !S.admin; // só o próprio departamento
+    const meuDep = !S.geral; // só o próprio departamento
     $('aba-pessoas').hidden = meuDep;
-    $('aba-painel').hidden = meuDep && !S.depto;
+    $('aba-painel').hidden = !S.admin && !S.depto;
     tx($('aba-deps').querySelector('.aba-rot'), meuDep ? 'Departamento' : 'Departamentos');
     const itens = document.querySelector('.abas-itens');
     itens.classList.toggle('tres', S.admin);
@@ -658,7 +661,7 @@
         S.variasFontes ? h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta }) : null,
       ]),
       h('span', { class: 'kc-pe' }, [
-        p.quando ? h('span', { class: 'kc-dias' + (atraso ? ' atraso' : '') }, [icone(atraso ? 'triangle-alert' : 'clock'), h('span', { text: S.admin ? textoDias(p) : 'Decidiu ' + textoDias(p) })]) : h('span'),
+        p.quando ? h('span', { class: 'kc-dias' + (atraso ? ' atraso' : '') }, [icone(atraso ? 'triangle-alert' : 'clock'), h('span', { text: S.geral ? textoDias(p) : 'Decidiu ' + textoDias(p) })]) : h('span'),
         quem,
       ]),
     ]);
@@ -787,7 +790,7 @@
   function renderDeps() {
     const enc = encaminhados();
     $('d-exportar').hidden = !S.admin || !enc.length;
-    if (!S.admin) { renderMeuDep(); return; }
+    if (!S.geral) { renderMeuDep(); return; }
     const integrado = integrada;
     const semResp = enc.filter(p => !p.resp).length;
     const conferir = enc.filter(p => p.resp && !p.opiniao).length;
@@ -907,8 +910,8 @@
       h('h2', { id: 'ficha-nome', tabindex: '-1', text: p.nome }),
       h('p', { class: 'pessoa-meta' }, [tagDepto(p), tagDecisao(p.decisao), h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta })]),
       p.quando ? h('p', { class: 'pessoa-data', text: (p.decisao === 'Sou visitante' ? 'Visitou em ' : 'Decidiu em ') + dataBr(p.quando) + ' · ' + textoDias(p) }) : null,
-      S.admin && p.adicionado ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No sistema desde ' + dataBr(p.adicionado) }) : null,
-      !S.admin && p.deptoEm ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No departamento desde ' + dataBr(p.deptoEm) }) : null,
+      S.geral && p.adicionado ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No sistema desde ' + dataBr(p.adicionado) }) : null,
+      !S.geral && p.deptoEm ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No departamento desde ' + dataBr(p.deptoEm) }) : null,
       p.naPlanilha ? null : h('p', { class: 'pessoa-fora', text: 'Esta linha saiu da planilha. A cópia continua guardada no sistema.' }),
       p.whats ? h('p', { class: 'pessoa-fone', text: p.whats }) : null,
       p.editado ? h('p', { class: 'pessoa-editado', text: textoEditado(p.editado) }) : null,
@@ -1012,7 +1015,7 @@
     // jornada: as perguntas do acompanhamento, com a resposta à direita; toque para mudar
     const ol = h('ol', { class: 'g passos' });
     PASSOS.forEach(q => {
-      if (S.admin ? q.se && !q.se(p) : PASSOS_DEPTO.indexOf(q.k) < 0) return;
+      if (S.geral ? q.se && !q.se(p) : PASSOS_DEPTO.indexOf(q.k) < 0) return;
       const agora = q.k === prox;
       const aberto = !agora && S.editando === q.k;
       const v = valorPasso(p, q);
@@ -1031,7 +1034,7 @@
       if (aberto) li.append(h('div', { class: 'passo-editor' }, controle(p, q, 'ed')));
       ol.append(li);
     });
-    corpo.append(h('h3', { class: 'g-rot', text: S.admin ? 'Jornada' : 'No departamento' }), ol);
+    corpo.append(h('h3', { class: 'g-rot', text: S.geral ? 'Jornada' : 'No departamento' }), ol);
     // o atendimento fecha a ficha: tudo o mais vem antes
     if (ATENDIMENTO) corpo.append(...atendimento);
     if (p.atualizado) corpo.append(h('p', { class: 'ficha-rodape', text: 'Última mudança: ' + p.atualizado }));
@@ -1288,7 +1291,7 @@
   function abrirMenu() {
     const m = $('menu-eu');
     m.replaceChildren(
-      h('p', { class: 'menu-quem' }, ['Você é', h('b', { text: S.eu || 'Equipe do DIM' }), S.usuario ? h('span', { class: 'menu-usuario', text: S.usuario + (S.admin ? ' · admin' : S.depto ? ' · ' + S.depto : '') }) : null]),
+      h('p', { class: 'menu-quem' }, ['Você é', h('b', { text: S.eu || 'Equipe do DIM' }), S.usuario ? h('span', { class: 'menu-usuario', text: S.usuario + (S.admin ? ' · admin' : S.geral ? ' · atendimento' : S.depto ? ' · ' + S.depto : '') }) : null]),
       h('button', { type: 'button', 'data-menu': 'perfil' }, [icone('circle-user'), 'Meu perfil']),
       h('a', { href: '/DIM-Instrucoes/' }, [icone('list-checks'), 'Como usar o sistema']),
       h('button', { type: 'button', 'data-menu': 'senha' }, [icone('key-round'), 'Trocar minha senha']),
@@ -1318,7 +1321,7 @@
         h('span', { class: 'av av-perfil', 'aria-hidden': 'true', text: iniciais(S.eu) }),
         h('div', { class: 'perfil-nome' }, [
           h('p', { class: 'perfil-n', text: S.eu }),
-          h('p', { class: 'perfil-papel', text: S.admin ? 'Admin do DIM' : S.depto || 'Sem departamento ainda' }),
+          h('p', { class: 'perfil-papel', text: S.admin ? 'Admin do DIM' : S.geral ? 'Atendimento do DIM' : S.depto || 'Sem departamento ainda' }),
         ]),
       ]),
       h('dl', { class: 'perfil-dados' }, [
@@ -1358,6 +1361,7 @@
     S.eu = '';
     S.usuario = '';
     S.admin = false;
+    S.geral = false;
     S.depto = '';
     S.busca = '';
     $('busca').value = '';
@@ -2153,8 +2157,8 @@
     if (S.eqNovo) filhos.push(formNovo());
     const sem = E.membros.filter(m => !m.admin && !m.depto);
     if (sem.length) {
-      filhos.push(h('p', { class: 'eq-aviso' }, [icone('triangle-alert'), h('span', { text: (sem.length === 1 ? sem[0].nome + ' está sem departamento e ainda não vê ninguém.'
-        : fmt(sem.length) + ' pessoas estão sem departamento e ainda não veem ninguém.') + ' Toque no nome e escolha o departamento.' })]));
+      filhos.push(h('p', { class: 'eq-aviso' }, [icone('triangle-alert'), h('span', { text: (sem.length === 1 ? sem[0].nome + ' está sem acesso escolhido e ainda não vê ninguém.'
+        : fmt(sem.length) + ' pessoas estão sem acesso escolhido e ainda não veem ninguém.') + ' Toque no nome e escolha o acesso.' })]));
     }
     const lista = h('ul', { class: 'g eq-lista', 'aria-labelledby': 'eq-tit' });
     E.membros.forEach(m => {
@@ -2169,7 +2173,7 @@
         h('span', { class: 'l-txt' }, [
           h('span', { class: 'l-nome', text: m.nome }),
           h('span', { class: 'l-sub' }, [m.usuario + ' · ', h('span', { class: 'eq-st eq-st-' + m.acesso, text: TXT_ACESSO[m.acesso] })]),
-          m.admin ? null : h('span', { class: 'eq-dep' + (m.depto ? '' : ' sem') }, [icone(m.depto ? 'building-2' : 'triangle-alert'), h('span', { text: m.depto || 'Sem departamento' })]),
+          m.admin ? null : h('span', { class: 'eq-dep' + (m.depto ? '' : ' sem') }, [icone(m.depto === ATENDE ? 'users' : m.depto ? 'building-2' : 'triangle-alert'), h('span', { text: m.depto || 'Falta escolher o acesso' })]),
         ]),
         h('span', { class: 'eq-tags' }, [
           eu ? h('span', { class: 'tag tag-origem', text: 'Você' }) : null,
@@ -2185,6 +2189,11 @@
     return h('section', { class: 'card', 'aria-labelledby': 'eq-tit' }, filhos);
   }
 
+  // o que uma conta que não é admin pode ver: todas as pessoas (atendimento) ou um departamento
+  const acessos = () => [ATENDE].concat(S.deps);
+  const dicaAcesso = d => (d === ATENDE ? 'Vê todas as pessoas, preenche as fichas e passa de etapa. Não vê o painel, não mexe na equipe e não apaga fichas.'
+    : d ? 'Vê só as fichas e o painel deste departamento.' : 'Atendimento vê todo mundo. Um departamento vê só as pessoas dele.');
+
   function formNovo() {
     const nome = h('input', {
       id: 'eq-nome', class: 'campo', type: 'text', maxlength: '60', autocomplete: 'off', autocapitalize: 'words', spellcheck: 'false',
@@ -2193,19 +2202,19 @@
     nome.value = S.eqNome;
     const adm = h('input', { type: 'checkbox', id: 'eq-admin' });
     adm.checked = S.eqAdminNovo;
-    const dep = h('select', { id: 'eq-depto', 'aria-label': 'Departamento', 'aria-describedby': 'eq-depto-dica eq-form-erro' });
-    dep.append(h('option', { value: '', disabled: true, text: 'Escolha o departamento' }));
-    S.deps.forEach(d => dep.append(h('option', { value: d, text: d })));
-    dep.value = S.deps.indexOf(S.eqDepNovo) >= 0 ? S.eqDepNovo : '';
+    const dep = h('select', { id: 'eq-depto', 'aria-label': 'Acesso', 'aria-describedby': 'eq-depto-dica eq-form-erro' });
+    dep.append(h('option', { value: '', disabled: true, text: 'Escolha o acesso' }));
+    acessos().forEach(d => dep.append(h('option', { value: d, text: d })));
+    dep.value = acessos().indexOf(S.eqDepNovo) >= 0 ? S.eqDepNovo : '';
     return h('form', { class: 'eq-form', id: 'eq-form', novalidate: true, 'aria-label': 'Adicionar pessoa à equipe' }, [
       h('label', { class: 'rot', for: 'eq-nome', text: 'Nome e sobrenome' }),
       nome,
       h('p', { class: 'nota-campo', id: 'eq-nome-dica', text: 'O usuário sai do nome, no formato nome.sobrenome.' }),
       h('label', { class: 'eq-check', for: 'eq-admin' }, [adm, h('span', { text: 'Admin: vê todos os departamentos e dá acessos' })]),
       S.eqAdminNovo ? null : h('div', { class: 'eq-depto' }, [
-        h('span', { class: 'rot', 'aria-hidden': 'true', text: 'Departamento' }),
-        h('label', { class: 'filtro' }, [icone('building-2'), h('span', { class: 'filtro-val' + (dep.value ? '' : ' vaga'), 'aria-hidden': 'true', text: dep.value || 'Escolha o departamento' }), dep, icone('chevron-down', 'seta')]),
-        h('p', { class: 'nota-campo', id: 'eq-depto-dica', text: 'A pessoa vê só as fichas e o painel deste departamento.' }),
+        h('span', { class: 'rot', 'aria-hidden': 'true', text: 'Acesso' }),
+        h('label', { class: 'filtro' }, [icone(dep.value === ATENDE ? 'users' : 'building-2'), h('span', { class: 'filtro-val' + (dep.value ? '' : ' vaga'), 'aria-hidden': 'true', text: dep.value || 'Escolha o acesso' }), dep, icone('chevron-down', 'seta')]),
+        h('p', { class: 'nota-campo', id: 'eq-depto-dica', text: dicaAcesso(dep.value) }),
       ]),
       h('p', { class: 'erro', id: 'eq-form-erro', role: 'alert' }),
       h('div', { class: 'eq-botoes' }, [
@@ -2233,7 +2242,7 @@
     box.append(...[
       b('user-pen', 'Mudar o nome', 'nome'),
       b('key-round', m.acesso === 'sem' ? 'Criar senha provisória' : 'Dar uma senha provisória nova', 'senha'),
-      m.admin ? null : b('building-2', m.depto ? 'Mudar o departamento' : 'Escolher o departamento', 'depto'),
+      m.admin ? null : b('arrow-right-left', m.depto ? 'Mudar o acesso' : 'Escolher o acesso', 'depto'),
       b('user-check', m.admin ? 'Deixar de ser admin' : 'Tornar admin', 'admin'),
       m.acesso === 'sem' ? null : b('log-out', 'Tirar o acesso', 'tirar', true),
       b('x', 'Tirar da equipe', 'remover', true),
@@ -2316,8 +2325,8 @@
     }
     S.eqNome = nome;
     S.eqAdminNovo = $('eq-admin').checked;
-    if (!S.eqAdminNovo && S.deps.indexOf(S.eqDepNovo) < 0) {
-      tx(erro, 'Escolha o departamento desta pessoa.');
+    if (!S.eqAdminNovo && acessos().indexOf(S.eqDepNovo) < 0) {
+      tx(erro, 'Escolha o acesso desta pessoa.');
       $('eq-depto').focus();
       return;
     }
@@ -2364,11 +2373,11 @@
       o = { tit: 'Tornar ' + nome + ' admin?', txt: 'Admins veem todos os departamentos, dão acessos e mexem na equipe.', sim: 'Tornar admin',
         corpo: { acao: 'equipeAdmin', admin: true }, ok: nome + ' agora é admin' };
     } else if (acao === 'admin') {
-      o = { tit: 'Tirar o admin de ' + nome + '?', txt: nome + ' passa a ver só um departamento. Escolha qual.',
+      o = { tit: 'Tirar o admin de ' + nome + '?', txt: 'Escolha o que ' + nome + ' vai ver: ' + ATENDE + ' (todas as pessoas) ou um departamento.',
         sim: 'Tirar o admin', corpo: { acao: 'equipeAdmin', admin: false }, ok: nome + ' não é mais admin', dep: '' };
     } else if (acao === 'depto') {
-      o = { tit: m.depto ? 'Mudar o departamento de ' + nome : 'Escolher o departamento de ' + nome, txt: 'A pessoa passa a ver só as fichas e o painel deste departamento.',
-        sim: 'Salvar', corpo: { acao: 'equipeDepto' }, ok: 'Departamento salvo', dep: m.depto };
+      o = { tit: m.depto ? 'Mudar o acesso de ' + nome : 'Escolher o acesso de ' + nome, txt: dicaAcesso(''),
+        sim: 'Salvar', corpo: { acao: 'equipeDepto' }, ok: 'Acesso salvo', dep: m.depto };
     } else if (acao === 'tirar') {
       o = { tit: 'Tirar o acesso de ' + nome + '?', txt: 'A conta sai de todos os aparelhos e a senha deixa de valer. Dá para criar outra depois.',
         sim: 'Tirar o acesso', perigo: true, corpo: { acao: 'equipeTirar' }, ok: nome + ' está sem acesso' };
@@ -2379,8 +2388,8 @@
     if (!o) return;
     dialogo({
       tit: o.tit, txt: o.txt, sim: o.sim, perigo: o.perigo, volta,
-      campos: o.dep == null ? [] : [{ k: 'depto', rot: 'Departamento', tipo: 'escolha', valor: o.dep, opcoes: S.deps.map(d => ({ v: d, t: d })) }],
-      validar: v => (o.dep == null ? '' : !v[0] ? ['Escolha o departamento.', 'depto'] : v[0] === o.dep ? ['Este já é o departamento da pessoa. Escolha outro ou toque em Cancelar.', 'depto'] : ''),
+      campos: o.dep == null ? [] : [{ k: 'depto', rot: 'Acesso', tipo: 'escolha', valor: o.dep, opcoes: acessos().map(d => ({ v: d, t: d })) }],
+      validar: v => (o.dep == null ? '' : !v[0] ? ['Escolha o acesso.', 'depto'] : v[0] === o.dep ? ['Este já é o acesso da pessoa. Escolha outro ou toque em Cancelar.', 'depto'] : ''),
       acao: v => acaoEquipe(Object.assign({ usuario }, o.corpo, o.dep == null ? null : { depto: v[0] })),
       feito: () => {
         if (o.fecha) S.eqAberto = '';
@@ -2921,7 +2930,7 @@
       if (acao === 'editar') { editarDados(p); return; }
       if (acao === 'apagar') { if (S.admin) apagarFicha(p); return; }
       if (acao === 'whats') {
-        if (S.admin && p.boas !== 'Sim') {
+        if (S.geral && p.boas !== 'Sim') {
           const id = p.id;
           setTimeout(() => aviso('Mandou as boas-vindas?', 'Marcar enviada', () => {
             const q = achar(id);
