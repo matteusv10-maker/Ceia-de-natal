@@ -187,17 +187,6 @@ body::before{
 .aceite{min-height:0}
 .aceite .txt{font-size:.882rem;line-height:1.38;letter-spacing:-.012em;padding:.8rem 0;white-space:nowrap}  /* sempre em duas linhas */
 .aceite input:checked ~ .txt{font-weight:400}
-.mais{position:relative}
-.mais::before{content:"";position:absolute;top:0;left:16px;right:16px;height:1px;background:var(--sep);transform:scaleY(.5);transform-origin:top}
-.mais summary{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;font-size:.824rem;line-height:1.3;color:var(--accent);cursor:pointer;list-style:none;text-align:center}
-.mais summary::-webkit-details-marker{display:none}
-.mais summary svg{width:11px;height:11px;flex:none;transition:transform .2s var(--ease)}
-.mais[open] summary svg{transform:rotate(180deg)}
-.mais summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.mais-txt{padding:0 20px 16px;font-size:.824rem;line-height:1.45;color:var(--label-2);text-align:center}
-.mais-txt p{margin:0;text-wrap:balance}
-.mais-txt p + p{margin-top:10px}
-.mais-txt b{display:block;font-weight:600;color:var(--label)}
 
 /* Botões: cápsula, tamanho grande (52 pt), estilo cheio para a ação principal */
 .cta{
@@ -313,7 +302,6 @@ body::before{
     <feComposite in="t" in2="SourceGraphic" operator="in"/>
   </filter>
   <symbol id="x" viewBox="0 0 17 17"><circle cx="8.5" cy="8.5" r="8.5" fill="currentColor"/><path d="M5.6 5.6l5.8 5.8M11.4 5.6l-5.8 5.8" stroke="var(--cell)" stroke-width="1.7" stroke-linecap="round"/></symbol>
-  <symbol id="desce" viewBox="0 0 12 12"><path d="M1.8 4l4.2 4.2L10.2 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="ok" viewBox="0 0 17 17"><path d="M2.5 9.2l4 4L14.6 4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
@@ -377,22 +365,10 @@ body::before{
           </div>
         </div>
 
-        <!-- LGPD. Se o texto da autorização mudar, aumente o número em value: a planilha guarda qual texto a pessoa aceitou -->
+        <!-- LGPD. O número em value é o do texto que a pessoa viu (a planilha guarda): mudou o texto, aumente. 2 = sem a explicação que abria embaixo -->
         <h2 class="group-title" id="g-lgpd">Autorização · LGPD</h2>
         <div class="group" role="group" aria-labelledby="g-lgpd">
-          <label class="opt sel aceite"><input class="sr" type="checkbox" id="lgpd" name="lgpd" value="1" aria-describedby="lgpd-err" required><span class="txt">Autorizo a AD&nbsp;Brás a guardar meus <br>dados e a me chamar no&nbsp;WhatsApp.</span><span class="box" aria-hidden="true"><svg><use href="#ok"/></svg></span></label>
-          <details class="mais">
-            <summary>Como cuidamos dos seus dados<svg aria-hidden="true"><use href="#desce"/></svg></summary>
-            <div class="mais-txt">
-              <p><b>O que guardamos</b> Seu nome, seu WhatsApp e as respostas desta&nbsp;página.</p>
-              <p><b>Para que usamos</b> Para conhecer você, falar com você pelo WhatsApp e, se você quiser, apresentar os&nbsp;departamentos.</p>
-              <p><b>Quem vê</b> Só a equipe da AD&nbsp;Brás.</p>
-              <p><b>Por quanto tempo</b> Enquanto a equipe estiver em contato com&nbsp;você.</p>
-              <p><b>Seus direitos</b> Você pode ver, corrigir ou apagar seus dados e retirar esta autorização quando quiser. É só pedir à equipe do&nbsp;DIM.</p>
-              <p><b>Tem menos de 18 anos?</b> Preencha com seu pai, sua mãe ou&nbsp;responsável.</p>
-              <p>Lei Geral de Proteção de Dados, Lei&nbsp;13.709/2018.</p>
-            </div>
-          </details>
+          <label class="opt sel aceite"><input class="sr" type="checkbox" id="lgpd" name="lgpd" value="2" aria-describedby="lgpd-err" required><span class="txt">Autorizo a AD&nbsp;Brás a guardar meus <br>dados e a me chamar no&nbsp;WhatsApp.</span><span class="box" aria-hidden="true"><svg><use href="#ok"/></svg></span></label>
         </div>
         <p class="footer err-foot" id="lgpd-err" role="alert" hidden></p>
 
