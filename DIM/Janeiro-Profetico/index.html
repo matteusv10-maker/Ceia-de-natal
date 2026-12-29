@@ -320,7 +320,7 @@ body::before{
           </div>
           <div class="row" data-field="whats">
             <label for="whats">WhatsApp</label>
-            <input id="whats" name="whats" type="tel" inputmode="numeric" autocomplete="tel-national" enterkeyhint="done" placeholder="(11) 90000-0000" maxlength="15" aria-describedby="whats-err" required>
+            <input id="whats" name="whats" type="tel" inputmode="numeric" autocomplete="tel-national" enterkeyhint="done" placeholder="(11) 90000-0000" aria-describedby="whats-err" required>
             <button class="clear" type="button" tabindex="-1" aria-label="Apagar WhatsApp"><svg aria-hidden="true"><use href="#x"/></svg></button>
             <p class="err" id="whats-err" hidden></p>
           </div>
@@ -394,8 +394,14 @@ body::before{
 
   // ---------- WhatsApp com máscara ----------
   const whats = $('#whats');
+  const digitos = v => {
+    const d = v.replace(/\D/g, '');
+    // número colado ou preenchido pelo celular com o código do Brasil (+55): fica só DDD + número
+    return (/^\s*\+\s*55/.test(v) || (d.length > 11 && d.startsWith('55')) ? d.slice(2) : d).slice(0, 11);
+  };
   const maskPhone = v => {
-    const d = v.replace(/\D/g, '').slice(0, 11);
+    if (/^\s*\+\s*5?$/.test(v)) return v.trim(); // ainda digitando o +55
+    const d = digitos(v);
     if (d.length <= 2) return d.length ? '(' + d : '';
     if (d.length <= 6) return `(${d.slice(0,2)}) ${d.slice(2)}`;
     if (d.length <= 10) return `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`;

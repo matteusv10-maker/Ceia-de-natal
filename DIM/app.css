@@ -535,6 +535,8 @@ body.travado{overflow:hidden}
 .g > .celula + .celula::after{content:"";position:absolute;top:0;left:74px;right:0;height:1px;background:var(--linha)}
 .cel-txt{flex:1;min-width:0}
 .cel-txt small{display:block;margin-top:2px;font-size:var(--fs-sub);color:var(--txt-2)}
+.g-form .cel-txt small{margin:0 0 2px}
+.g.g-form > .celula + .celula::after{left:16px}
 p.celula.cel-txt{font-size:var(--fs-sub);color:var(--txt-2);line-height:1.45}
 .acao-linha,.trocar{min-height:58px;color:var(--accent-txt);cursor:pointer;transition:background .2s}
 .acao-linha .cel-txt,.trocar .cel-txt{font-weight:600}

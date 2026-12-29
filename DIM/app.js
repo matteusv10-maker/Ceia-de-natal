@@ -20,7 +20,7 @@
   const SIM_NAO = ['Sim', 'Não'];
   const DECISOES = ['Aceitei a Jesus', 'Me reconciliei', 'Quero ser membro', 'Sou visitante'];
   const DECISAO_CURTA = { 'Aceitei a Jesus': 'Aceitou Jesus', 'Me reconciliei': 'Reconciliou', 'Quero ser membro': 'Quer ser membro', 'Sou visitante': 'Visitante' };
-  const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'depto', 'resp', 'opiniao', 'motivo', 'mora', 'igreja', 'atendente', 'atualizado', 'nasc', 'obs', 'editado'];
+  const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'depto', 'resp', 'opiniao', 'motivo', 'mora', 'igreja', 'atendente', 'atualizado', 'nasc', 'obs', 'editado', 'vem'];
   const OBS_MAX = 1000;
   const NINGUEM = '\u0000ninguem';
   const SEM_DEP = '\u0000sem';
@@ -342,6 +342,9 @@
     o.adicionado = typeof p.adicionado === 'number' && isFinite(p.adicionado) ? p.adicionado : null;
     o.deptoEm = typeof p.deptoEm === 'number' && isFinite(p.deptoEm) ? p.deptoEm : null;
     o.naPlanilha = p.naPlanilha !== false;
+    // formulário do QR Code: as outras respostas chegam juntas, "primeira vez|departamento"
+    const r = o.vem.split('|');
+    o.form = r.length === 2 ? { vez: limpar(r[0], 40), dep: limpar(r[1], 40) } : null;
     return o.nome ? o : null;
   }
   const achar = id => S.pessoas.find(p => p.id === id);
@@ -926,6 +929,7 @@
         h('p', { class: 'proximo-rot' }, [iconeEtapa(etapa(p)), 'Próximo passo']),
         h('h3', { class: 'proximo-q', id: 'q-prox-' + q.k, text: q.q }),
         prox === 'resposta' && p.resposta === 'Não' ? h('p', { class: 'proximo-dica', text: 'Ainda sem resposta. Vale tentar de novo pelo WhatsApp ou ligar.' }) : null,
+        prox === 'depto' && p.form && p.form.dep ? h('p', { class: 'proximo-dica', text: 'No formulário, a pessoa escolheu: ' + p.form.dep + '.' }) : null,
         prox === 'opiniao' ? h('p', { class: 'proximo-dica', text: 'Pergunte como a pessoa está se sentindo no departamento. Ao salvar, ela fica como integrada.' }) : null,
         controle(p, q, 'prox'),
         prox === 'boas' ? enviarBoas(p) : null,
@@ -940,6 +944,15 @@
           nao ? h('span', { text: 'Mora em ' + p.mora }) : null,
           nao ? h('span', { text: 'Vai para ' + p.igreja }) : null,
         ]),
+      ]));
+    }
+
+    // o que a própria pessoa respondeu no formulário do QR Code
+    if (p.form) {
+      const linha = (rot, v) => h('div', { class: 'celula' }, h('span', { class: 'cel-txt' }, [h('small', { text: rot }), v]));
+      corpo.append(h('h3', { class: 'g-rot', text: 'Respostas no formulário' }), h('div', { class: 'g g-form' }, [
+        p.form.vez ? linha('É a primeira vez na AD Brás?', p.form.vez) : null,
+        linha('Quer participar de algum departamento?', p.form.dep || 'Não marcou'),
       ]));
     }
 
