@@ -28,8 +28,8 @@
   --cta:linear-gradient(180deg,#8aa0ff 0%,#5a73f2 52%,#4862e2 100%);
   --cta-sombra:inset 0 1px 0 rgba(255,255,255,.3),0 4px 14px rgba(80,105,235,.24);
   --ok:#4ade80; --no:#ff7b72; --warn:#fbbf4d; --wa:#43d97a;
-  --d1:#5ee0c4; --d1-tint:rgba(0,168,136,.16); --d2:#b3c0ff; --d2-tint:rgba(109,134,245,.17); --d3:#ffaf80; --d3-tint:rgba(231,102,36,.16);
-  --s0:#00a888; --s1:#6d86f5; --s2:#e76624;
+  --d1:#5ee0c4; --d1-tint:rgba(0,168,136,.16); --d2:#b3c0ff; --d2-tint:rgba(109,134,245,.17); --d3:#ffaf80; --d3-tint:rgba(231,102,36,.16); --d4:#d5d8e2; --d4-tint:rgba(183,186,198,.13);
+  --s0:#00a888; --s1:#6d86f5; --s2:#e76624; --s3:#b7bac6;
   --r-g:22px; --r-m:16px;
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Inter","Segoe UI Variable Text","Segoe UI",Roboto,system-ui,sans-serif;
   --fs-titulo:2.125rem; --fs-t2:1.75rem; --fs-t3:1.25rem; --fs-corpo:1.0625rem; --fs-sub:.9375rem; --fs-nota:.8125rem;
@@ -346,7 +346,7 @@ h1,h2,h3,.sub,.nota,.nota-campo,.erro,.vazio p,.kpi-rot,.kpi-sub,.card-tit,.card
 .seg-b:first-child{border-radius:4px 0 0 4px}
 .seg-b:last-child{border-radius:0 4px 4px 0}
 .seg-b:only-child{border-radius:4px}
-.dc0{background:var(--s0)} .dc1{background:var(--s1)} .dc2{background:var(--s2)}
+.dc0{background:var(--s0)} .dc1{background:var(--s1)} .dc2{background:var(--s2)} .dc3{background:var(--s3)}
 .seg-pct{font-size:var(--fs-nota);font-weight:700;color:#0b0b0f}
 .legenda{display:flex;flex-wrap:wrap;gap:10px 20px;margin:18px 0 0;padding:0;list-style:none}
 .legenda li{display:flex;align-items:center;gap:8px;font-size:var(--fs-sub)}
@@ -451,6 +451,7 @@ body.travado{overflow:hidden}
 .dec-1{color:var(--d1);background:var(--d1-tint);border-color:rgba(0,168,136,.32)}
 .dec-2{color:var(--d2);background:var(--d2-tint);border-color:rgba(109,134,245,.34)}
 .dec-3{color:var(--d3);background:var(--d3-tint);border-color:rgba(231,102,36,.34)}
+.dec-4{color:var(--d4);background:var(--d4-tint);border-color:rgba(183,186,198,.32)}
 /* o departamento da pessoa: texto claro e o ícone de departamento, para não competir com as cores da decisão */
 .tag-dep{gap:5px;color:var(--txt);background:var(--campo-2);border-color:rgba(255,255,255,.2)}
 .tag-dep .ic{width:13px;height:13px;flex:none;color:var(--ok)}
