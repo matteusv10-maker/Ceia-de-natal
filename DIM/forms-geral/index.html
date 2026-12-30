@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#121656">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex, nofollow">  <!-- página interna do DIM: fora das buscas -->
-<title>Seja bem-vindo à AD Brás</title>
+<title>Entrevistas · AD Brás</title>
 <meta name="description" content="Queremos conhecer você. Preencha seus dados e conte se quer ser membro da AD Brás ou participar de um departamento.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
@@ -16,8 +16,8 @@
 <meta property="og:site_name" content="DIM · AD Brás">
 <meta property="og:locale" content="pt_BR">
 <meta property="og:url" content="https://elloeterno.com.br/DIM/forms-geral/">
-<meta property="og:title" content="Seja bem-vindo à AD Brás">
-<meta property="og:description" content="Queremos conhecer você. Preencha seus dados.">
+<meta property="og:title" content="Entrevistas · AD Brás">
+<meta property="og:description" content="Seja bem-vindo! Queremos conhecer você. Preencha seus dados.">
 <meta property="og:image" content="https://elloeterno.com.br/DIM/forms-geral/og.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
@@ -123,6 +123,7 @@ body::before{
 .sheet-inner{max-width:440px;margin:0 auto}
 .head{text-align:center;margin-bottom:var(--sp-3)}
 .head h1{font-size:1.647rem;line-height:1.12;font-weight:700;letter-spacing:-.022em;margin-top:2px;text-wrap:balance}  /* Title 1 */
+.head .boas-vindas{font-size:1.118rem;line-height:1.25;font-weight:600;letter-spacing:-.018em;margin-top:6px;text-wrap:balance}  /* Title 3 */
 .junto{white-space:nowrap}  /* não quebra no hífen */
 .head .sub{font-size:.882rem;line-height:1.35;color:var(--label-2);margin-top:3px}                 /* Subheadline */
 
@@ -237,7 +238,7 @@ body::before{
 /* Celulares bem baixos: aperta o topo para manter tudo numa tela */
 @media (max-height:690px) and (max-width:899px){
   .lockup{width:128px}
-  .head h1{font-size:1.412rem}.head .sub{font-size:.824rem}
+  .head h1{font-size:1.412rem}.head .boas-vindas{font-size:1rem;margin-top:3px}.head .sub{font-size:.824rem}
 }
 
 /* Celulares estreitos: a opção mais comprida quebra no mesmo lugar, marcada ou não */
@@ -276,17 +277,23 @@ body::before{
 @media (min-width:900px){
   .page{padding-top:clamp(12px,3svh,48px);padding-bottom:clamp(12px,3svh,48px)}
 }
+@media (min-width:900px) and (max-height:980px){
+  .page{padding-top:clamp(10px,1.4svh,16px);padding-bottom:clamp(10px,1.4svh,16px)}
+  .sheet{padding-top:clamp(18px,2.8svh,28px);padding-bottom:clamp(16px,2.2svh,22px)}
+  .head{margin-bottom:clamp(12px,1.9svh,18px)}
+  .group + .group-title,.footer + .group-title{margin-top:clamp(12px,1.9svh,18px)}
+}
 @media (min-width:900px) and (max-height:820px){
   .lockup{width:min(100%,clamp(240px,50svh,400px))}
   .brand .verse,.adbras{margin-top:clamp(18px,4.4svh,56px)}
   .adbras{width:clamp(120px,22svh,170px)}
-  .sheet{padding:clamp(14px,2.4svh,24px) 28px clamp(12px,2svh,20px)}
-  .head{margin-bottom:clamp(10px,1.8svh,18px)}
-  .head h1{font-size:1.412rem}
-  .group + .group-title,.footer + .group-title{margin-top:clamp(10px,1.8svh,18px)}
+  .sheet{padding:clamp(12px,2.1svh,20px) 28px clamp(10px,1.7svh,16px)}
+  .head{margin-bottom:clamp(8px,1.5svh,16px)}
+  .head h1{font-size:1.412rem}.head .boas-vindas{font-size:1rem;line-height:1.2;margin-top:2px}.head .sub{line-height:1.25;margin-top:1px}
+  .group + .group-title,.footer + .group-title{margin-top:clamp(8px,1.5svh,16px)}
   .cta{min-height:46px;margin-top:clamp(8px,1.6svh,14px)}
   .footer.note{padding-top:6px}
-  .row{min-height:clamp(50px,7.4svh,58px);padding:4px 44px 3px}
+  .row{min-height:clamp(48px,7svh,58px);padding:4px 44px 3px}
   .opt{min-height:clamp(40px,6.2svh,48px)}
   .opt .txt{padding:.35rem 0}
 }
@@ -315,7 +322,8 @@ body::before{
   <section class="sheet" aria-labelledby="titulo">
     <div class="sheet-inner">
       <div class="head">
-        <h1 id="titulo">Seja <span class="junto">bem-vindo</span> à&nbsp;AD&nbsp;Brás</h1>
+        <h1 id="titulo">Entrevistas</h1>
+        <p class="boas-vindas">Seja <span class="junto">bem-vindo</span> à&nbsp;AD&nbsp;Brás</p>
         <p class="sub">Queremos conhecer você</p>
       </div>
 

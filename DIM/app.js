@@ -18,41 +18,46 @@
   const ID_OK = /^[0-9a-f]{32}$/;
   const NS = 'http://www.w3.org/2000/svg';
   const SIM_NAO = ['Sim', 'Não'];
-  const DECISOES = ['Aceitei a Jesus', 'Me reconciliei', 'Quero ser membro', 'Sou visitante'];
+  const [ACEITOU, RECONCILIOU, QUER_SER, VISITA] = ['Aceitei a Jesus', 'Me reconciliei', 'Quero ser membro', 'Sou visitante'];
+  const DECISOES = [ACEITOU, RECONCILIOU, QUER_SER, VISITA];
   const DECISAO_CURTA = { 'Aceitei a Jesus': 'Aceitou Jesus', 'Me reconciliei': 'Reconciliou', 'Quero ser membro': 'Quer ser membro', 'Sou visitante': 'Visitante' };
-  const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'depto', 'resp', 'opiniao', 'motivo', 'mora', 'igreja', 'atendente', 'atualizado', 'nasc', 'obs', 'editado', 'vem'];
+  const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'batizado', 'membro', 'discipulado', 'depto', 'resp', 'integrado', 'opiniao', 'motivo', 'mora', 'igreja', 'atendente', 'atualizado', 'nasc', 'obs', 'editado', 'vem'];
   const OBS_MAX = 1000;
   const NINGUEM = '\u0000ninguem';
   const SEM_DEP = '\u0000sem';
+  // "Membro AD Brás" é a resposta de quem não vai para outro departamento (só quer congregar na sede): cai na Secretaria
   const MEMBRO = 'Membro AD Brás';
-  // quem da equipe atende cada pessoa (Comigo, Sem atendente, passar o atendimento, números por pessoa da equipe):
-  // oculto por enquanto; com true, tudo volta a aparecer. Nada foi apagado no servidor
-  const ATENDIMENTO = false;
-  // acesso de quem faz o atendimento geral: vê todas as pessoas e preenche a ficha inteira, sem painel, equipe nem apagar
+  const SECRETARIA = 'Secretaria';
+  const DISCIPULADO = 'Discipulado/Batismo';
+  // quem da equipe atende cada pessoa (Comigo, Sem atendente, passar o atendimento, números por pessoa da equipe).
+  // Com false, tudo isso some da tela, sem apagar nada no servidor. Quem é de um departamento não vê
+  const ATENDIMENTO = true;
+  const atende = () => ATENDIMENTO && S.geral;
+  // acesso de quem faz o atendimento geral: vê todas as pessoas e preenche a ficha até escolher o departamento
+  // (dali em diante, só visualiza), sem painel, equipe nem apagar
   const ATENDE = 'Atendimento';
-  // boas-vindas: o texto oficial de cada lista, no masculino e no feminino. É a única etapa com mensagem pronta,
-  // e quem envia não se identifica
-  const BOAS_VINDAS = [{
-    lista: /^janeiro prof[eé]tico/i,
-    texto: f => [
-      'Seja bem-vind' + (f ? 'a' : 'o') + ' ao Janeiro Profético!',
-      (f ? 'Querida irmã' : 'Querido irmão') + '\nA paz do Senhor!',
-      'É uma grande alegria recebê-l' + (f ? 'a' : 'o') + ' em nossa casa, ADBrás. Sua presença enche o nosso coração de gratidão.',
-      'O Janeiro Profético será um tempo especial de fé, oração e consagração para um ano de bênçãos e vitórias sob a proteção do Senhor Jesus.\n' +
-        'Que o Senhor abençoe a sua vida, a sua família e a sua casa.\nViva e desfrute conosco cada momento deste propósito.',
-      'Com carinho e em Cristo,',
-      'Bispo Samuel Ferreira',
-      '*Rompendo limites, conquistando promessas.*\n*Josué 1:3*',
-    ].join('\n\n'),
-  }];
-  // de onde a pessoa veio; por enquanto todas chegam pela página de decisões do Janeiro Profético
+  // boas-vindas: o texto oficial, no masculino e no feminino, igual para todas as listas (Entrevistas e Decisões).
+  // É a única etapa com mensagem pronta, e quem envia não se identifica
+  const boasVindas = f => [
+    'Seja bem-vind' + (f ? 'a' : 'o') + ' ao Janeiro Profético!',
+    (f ? 'Querida irmã' : 'Querido irmão') + '\nA paz do Senhor!',
+    'É uma grande alegria recebê-l' + (f ? 'a' : 'o') + ' em nossa casa, ADBrás. Sua presença enche o nosso coração de gratidão.',
+    'O Janeiro Profético será um tempo especial de fé, oração e consagração para um ano de bênçãos e vitórias sob a proteção do Senhor Jesus.\n' +
+      'Que o Senhor abençoe a sua vida, a sua família e a sua casa.\nViva e desfrute conosco cada momento deste propósito.',
+    'Com carinho e em Cristo,',
+    'Bispo Samuel Ferreira',
+    '*Rompendo limites, conquistando promessas.*\n*Josué 1:3*',
+  ].join('\n\n');
+  // de onde a pessoa veio, quando a planilha não diz
   const ORIGEM_PADRAO = 'Janeiro Profético 2027';
   const LARGO = window.matchMedia('(min-width:1024px)');
   const largo = () => LARGO.matches;
 
-  // As etapas seguem as perguntas da planilha do DIM, nesta ordem
+  // As etapas seguem as perguntas da planilha do DIM, nesta ordem. Quem chega entra em uma das duas primeiras:
+  // Entrevistas (formulário do QR Code) ou Decisões (página de decisões); depois das boas-vindas, o caminho é um só
   const ETAPAS = [
-    { k: 'novos', nome: 'Novos', enche: 0 },
+    { k: 'entrevistas', nome: 'Entrevistas', enche: 0, vazia: 'Quem preencher o formulário do QR Code aparece aqui.' },
+    { k: 'decisoes', nome: 'Decisões', enche: 0, vazia: 'Quem registrar uma decisão aparece aqui.' },
     { k: 'aguardando', nome: 'Aguardando resposta', enche: 0.25 },
     { k: 'conversa', nome: 'Em conversa', enche: 0.5 },
     { k: 'encaminhar', nome: 'Encaminhar ao departamento', enche: 0.75 },
@@ -61,20 +66,27 @@
   ];
   const PASSOS = [
     { k: 'boas', curto: 'Boas-vindas enviadas', q: 'O DIM já enviou a mensagem de boas-vindas?', tipo: 'simnao' },
-    { k: 'resposta', curto: 'Obteve resposta', q: 'A pessoa respondeu a mensagem?', tipo: 'simnao' },
+    { k: 'resposta', curto: 'Obteve resposta', q: 'A pessoa respondeu a mensagem ou atendeu a ligação?', tipo: 'simnao' },
     { k: 'fica', curto: 'Ficará na AD Brás', q: 'A pessoa vai ficar na AD Brás?', tipo: 'simnao' },
+    { k: 'batizado', curto: 'Já é batizada', q: 'A pessoa já é batizada?', tipo: 'simnao', se: p => p.fica === 'Sim' },
+    { k: 'discipulado', curto: 'Precisa do discipulado', q: 'A pessoa precisa passar pelo discipulado?', tipo: 'simnao', se: p => p.fica === 'Sim' && p.decisao === RECONCILIOU },
+    { k: 'membro', curto: 'Já é membro da AD Brás', q: 'A pessoa já é membro da AD Brás?', tipo: 'simnao', se: p => p.fica === 'Sim' },
     { k: 'depto', curto: 'Departamento', q: 'Qual o departamento de interesse?', tipo: 'depto', se: p => p.fica === 'Sim' },
-    { k: 'resp', curto: 'Quem recebeu no departamento', q: 'Quem é o responsável no departamento?', tipo: 'texto', max: 80, dica: 'Quem recebeu', se: p => p.fica === 'Sim' },
-    { k: 'opiniao', curto: 'O que está achando', q: 'O que está achando do departamento?', tipo: 'texto', max: 500, multi: true, dica: 'Como a pessoa está se sentindo lá', se: p => p.fica === 'Sim' },
+    { k: 'resp', curto: 'Quem recebeu', q: 'Quem recebeu a pessoa no departamento?', tipo: 'texto', max: 80, dica: 'Nome de quem recebeu', se: p => p.fica === 'Sim' },
+    { k: 'integrado', curto: 'Integração', q: 'Como ficou a integração?', tipo: 'simnao', rot: { 'Sim': 'Integrado', 'Não': 'Não vai ficar' }, se: p => p.fica === 'Sim' },
+    { k: 'opiniao', curto: 'Por quê', q: 'Por quê?', tipo: 'texto', max: 500, multi: true, dica: 'Escreva o porquê', se: p => p.fica === 'Sim' && !!(p.integrado || p.opiniao) },
     { k: 'motivo', curto: 'Motivo', q: 'Se não vai ficar, qual o motivo?', tipo: 'texto', max: 300, multi: true, dica: 'Escreva o motivo', se: p => p.fica === 'Não' },
     { k: 'mora', curto: 'Onde mora', q: 'Onde a pessoa mora?', tipo: 'texto', max: 120, dica: 'Bairro e cidade', se: p => p.fica === 'Não' },
     { k: 'igreja', curto: 'Igreja para onde vai', q: 'Para qual igreja a pessoa vai?', tipo: 'texto', max: 120, dica: 'Igreja e bairro', se: p => p.fica === 'Não' },
   ];
 
-  // quem não é admin vê só o próprio departamento, e responde só estas perguntas (o servidor também confere)
-  const PASSOS_DEPTO = ['resp', 'opiniao'];
+  // o departamento anota quem recebeu, diz se a pessoa foi integrada ou não vai ficar e escreve o porquê. Também completa o
+  // batismo e se já é membro; as outras respostas ele só vê (o servidor também confere)
+  const PASSOS_DEPTO = ['integrado', 'opiniao'];
+  const ANTERIORES = ['boas', 'resposta', 'fica', 'batizado', 'discipulado', 'membro', 'depto'];
+  const DEPTO_MUDA = ['resp', 'integrado', 'opiniao', 'batizado', 'membro'];
 
-  const PAINEL_PADRAO = { periodo: 'tudo', de: '', ate: '', pessoa: '', dep: '' };
+  const PAINEL_PADRAO = { periodo: 'tudo', de: '', ate: '', pessoa: '', dec: '', dep: '' };
   const S = {
     token: '', eu: '', usuario: '', admin: false, geral: false, depto: '', pessoas: [], equipe: [], deps: [], curto: {}, ultima: 0, offline: false, versao: '',
     variasFontes: false, modo: 'numeros', eq: null, eqErro: '', eqCarregando: false, eqAberto: '', eqNovo: false, eqNome: '',
@@ -182,7 +194,7 @@
     return e;
   }
 
-  // ícones do sprite da página (Lucide e WhatsApp)
+  // ícones do sprite da página (Lucide)
   function icone(nome, classe) {
     const s = document.createElementNS(NS, 'svg');
     s.setAttribute('class', 'ic' + (classe ? ' ' + classe : ''));
@@ -269,64 +281,87 @@
 
   /* ---------------- regras da jornada ---------------- */
 
+  // veio do formulário do QR Code (Entrevistas); todas as outras listas são de decisões
+  const daEntrevista = p => /qr code/i.test(p.etiqueta + ' ' + p.origem);
   function etapa(p) {
+    if (saiu(p)) return 'nao';
     if (!S.geral) return p.resp ? 'dep' : 'encaminhar'; // no departamento, a jornada começa quando a pessoa chega
-    if (p.fica === 'Não') return 'nao';
     if (p.fica === 'Sim') return p.depto && p.resp ? 'dep' : 'encaminhar';
     if (p.resposta === 'Sim') return 'conversa';
     if (p.boas === 'Sim') return 'aguardando';
-    return 'novos';
+    return daEntrevista(p) ? 'entrevistas' : 'decisoes';
   }
   // a próxima pergunta sem resposta ('' = jornada concluída)
   function falta(p) {
-    if (!S.geral) return !p.resp ? 'resp' : !p.opiniao ? 'opiniao' : '';
+    const doDepto = () => (!p.resp ? 'resp' : !p.integrado ? 'integrado' : !p.opiniao ? 'opiniao' : '');
+    if (!S.geral) return doDepto();
     if (p.fica === 'Não') return !p.motivo ? 'motivo' : !p.mora ? 'mora' : !p.igreja ? 'igreja' : '';
-    if (p.fica === 'Sim') return !p.depto ? 'depto' : !p.resp ? 'resp' : !p.opiniao ? 'opiniao' : '';
+    if (p.fica === 'Sim') {
+      if (p.depto) return doDepto(); // batismo e membro que ficaram sem resposta se completam na jornada
+      if (!p.batizado) return 'batizado';
+      if (p.decisao === RECONCILIOU && !p.discipulado) return 'discipulado';
+      return !p.membro ? 'membro' : 'depto';
+    }
     if (p.resposta === 'Sim') return 'fica';
     if (p.boas === 'Sim') return 'resposta';
     return 'boas';
   }
   function proximoTexto(p) {
+    if (soVer(p) && falta(p)) return p.resp ? situacaoDep(p) : 'Esperando o departamento receber';
     switch (falta(p)) {
       case 'boas': return 'Enviar boas-vindas';
       case 'resposta': return p.resposta === 'Não' ? 'Sem resposta: tentar de novo' : 'Ver se respondeu';
       case 'fica': return 'Perguntar se vai ficar';
+      case 'batizado': return 'Perguntar se é batizada';
+      case 'discipulado': return 'Ver se precisa do discipulado';
+      case 'membro': return 'Perguntar se já é membro';
       case 'depto': return 'Escolher o departamento';
       case 'resp': return 'Anotar quem recebeu';
-      case 'opiniao': return 'Conferir integração';
+      case 'integrado': return 'Aguardando integração';
+      case 'opiniao': return 'Escrever o porquê';
       case 'motivo': return 'Anotar o motivo';
       case 'mora': return 'Anotar onde mora';
       case 'igreja': return 'Anotar para qual igreja vai';
-      default: return p.fica === 'Não' ? 'Não vai ficar' : 'Integrado em ' + p.depto;
+      default: return saiu(p) ? 'Não vai ficar' : 'Integrado em ' + p.depto;
     }
   }
   const concluida = p => falta(p) === '';
+  // não vai ficar: disse à equipe geral ou, depois, o departamento anotou
+  const saiu = p => p.fica === 'Não' || (!!p.depto && p.integrado === 'Não');
+  // o acesso Atendimento só visualiza quem já está com um departamento (o servidor também confere)
+  const soVer = p => S.geral && !S.admin && encaminhada(p);
+  // ainda espera alguém da equipe geral: quem já foi para um departamento é cuidado por lá
+  const semAtendente = p => !p.atendente && !concluida(p) && !encaminhada(p);
+  // o departamento sugerido na hora de escolher, e o porquê; a equipe pode escolher outro
+  function recomendado(p) {
+    const r = p.decisao === ACEITOU ? [DISCIPULADO, 'Recomendado para quem aceitou Jesus']
+      : p.decisao === RECONCILIOU && p.discipulado === 'Sim' ? [DISCIPULADO, 'Recomendado: precisa do discipulado']
+        : p.membro === 'Sim' ? [SECRETARIA, 'Recomendado para quem já é membro. Vai para a Secretaria'] : null;
+    return r && S.deps.indexOf(r[0]) >= 0 ? { dep: r[0], txt: r[1] } : null;
+  }
   const atrasado = p => !!p.quando && diasDesde(p.quando) >= 30 && !concluida(p);
   const porData = (a, b) => (a.quando || 0) - (b.quando || 0) || a.nome.localeCompare(b.nome, 'pt-BR');
   const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
   const nomeEtapa = k => ETAPAS.find(e => e.k === k).nome;
 
-  function tagDecisao(dec) {
-    const i = DECISOES.indexOf(dec) + 1;
-    return h('span', { class: 'tag dec-' + i, text: DECISAO_CURTA[dec] || dec || 'Sem decisão' });
-  }
   // o departamento para onde a pessoa foi encaminhada (null enquanto ninguém escolheu)
   function tagDepto(p) {
     return (p.fica === 'Sim' || !S.geral) && p.depto ? h('span', { class: 'tag tag-dep', title: p.depto }, [icone('building-2'), h('span', { text: p.depto })]) : null;
   }
   // o andamento dentro do departamento e a data em que a pessoa chegou lá (sem ela, vale a data da decisão)
-  const integrada = p => !!(p.resp && p.opiniao);
-  const situacaoDep = p => (integrada(p) ? 'Integrado' : p.resp ? 'Conferir integração' : 'Falta anotar quem recebeu');
+  const integrada = p => p.fica !== 'Não' && !!p.depto && p.integrado === 'Sim';
+  const aguarda = p => !p.integrado;
+  const situacaoDep = p => (integrada(p) ? 'Integrado' : p.integrado ? 'Não vai ficar' : 'Aguardando integração');
   const chegada = p => p.deptoEm || p.quando;
   function textoChegada(p) {
-    if (!p.deptoEm) return 'Ainda sem responsável';
+    if (!p.deptoEm) return 'Sem data de chegada';
     const d = diasDesde(p.deptoEm);
     return 'Chegou ' + (d <= 0 ? 'hoje' : d === 1 ? 'ontem' : 'há ' + d + ' dias');
   }
   function rotuloAcessivel(p) {
     return [p.nome, textoDias(p), concluida(p) ? proximoTexto(p) : 'próximo passo: ' + proximoTexto(p),
       p.fica === 'Sim' && p.depto && !concluida(p) ? 'departamento: ' + p.depto : '',
-      !ATENDIMENTO ? '' : p.atendente ? 'atendimento com ' + p.atendente : 'sem ninguém atendendo'].filter(Boolean).join(', ');
+      !atende() ? '' : p.atendente ? 'atendimento com ' + p.atendente : semAtendente(p) ? 'sem ninguém atendendo' : ''].filter(Boolean).join(', ');
   }
 
   /* ---------------- dados ---------------- */
@@ -377,10 +412,13 @@
     S.ultima = Date.now();
     S.offline = false;
   }
-  // atendimento: Pessoas e Departamentos, sem o painel. Quem é de um departamento: só ele, sem a aba Pessoas. Só admin vê a equipe
+  // atendimento: Pessoas e Departamentos, sem o painel. Quem é de um departamento: só ele e os números dele
+  const ABAS = ['pessoas', 'deps', 'painel'];
+  const minhasAbas = () => (S.admin ? ABAS : S.geral ? ['pessoas', 'deps'] : S.depto ? ['deps', 'painel'] : ['deps']);
   function ajustarAcesso() {
-    if (S.admin) return;
-    if (S.geral) { if (S.aba === 'painel') S.aba = 'pessoas'; } else if (S.aba === 'pessoas' || (S.aba === 'painel' && !S.depto)) S.aba = 'deps';
+    const abas = minhasAbas();
+    if (abas.indexOf(S.aba) < 0) S.aba = abas[0];
+    if (S.admin) return; // só admin vê a equipe
     S.modo = 'numeros';
     S.eq = null;
     S.acessoNovo = null;
@@ -462,6 +500,8 @@
   function tela(nome) {
     ['carregando', 'falhou', 'entrar', 'senha', 'app'].forEach(t => { $('tela-' + t).hidden = t !== nome; });
     document.body.dataset.tela = nome;
+    // a cor do topo do navegador acompanha: claro no sistema, azul escuro na entrada
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', nome === 'app' ? '#f8fbff' : '#1a2c7a');
     document.body.classList.toggle('azul', nome !== 'app');
     fecharMenu();
   }
@@ -588,9 +628,9 @@
     const q = semAcento(S.busca.trim());
     const qd = digitos(S.busca);
     return S.pessoas.filter(p => {
-      const f = ATENDIMENTO ? filtro || S.filtro : 'todos';
+      const f = atende() ? filtro || S.filtro : 'todos';
       if (f === 'meus' && (!S.eu || p.atendente !== S.eu)) return false;
-      if (f === 'livres' && (p.atendente || concluida(p))) return false;
+      if (f === 'livres' && !semAtendente(p)) return false;
       if (q) {
         const nomeOk = semAcento(p.nome).indexOf(q) >= 0;
         const foneOk = qd.length >= 3 && p.fone.indexOf(qd) >= 0;
@@ -611,14 +651,14 @@
     if (document.body.dataset.tela !== 'app') return;
     ajustarAcesso();
     const meuDep = !S.geral; // só o próprio departamento
-    $('aba-pessoas').hidden = meuDep;
-    $('aba-painel').hidden = !S.admin && !S.depto;
+    const abas = minhasAbas();
     tx($('aba-deps').querySelector('.aba-rot'), meuDep ? 'Departamento' : 'Departamentos');
     const itens = document.querySelector('.abas-itens');
-    itens.classList.toggle('tres', S.admin);
-    itens.classList.toggle('uma', meuDep && !S.depto);
-    ['pessoas', 'deps', 'painel'].forEach(a => {
+    itens.classList.toggle('tres', abas.length === 3);
+    itens.classList.toggle('uma', abas.length === 1);
+    ABAS.forEach(a => {
       const b = $('aba-' + a);
+      b.hidden = abas.indexOf(a) < 0;
       b.setAttribute('aria-selected', String(S.aba === a));
       b.tabIndex = S.aba === a ? 0 : -1;
       $('painel-' + a).hidden = S.aba !== a;
@@ -626,9 +666,9 @@
     $('tela-app').dataset.aba = S.aba;
     posicionarLente();
     tx($('titulo'), S.aba === 'pessoas' ? 'Pessoas' : S.aba === 'painel' ? 'Painel' : meuDep ? S.depto || 'Departamento' : 'Departamentos');
-    $('ferramentas').hidden = S.aba !== 'pessoas' && !(S.aba === 'deps' && S.depto);
-    $('filtro-atend').hidden = !ATENDIMENTO;
-    $('filtro-pessoa').hidden = !ATENDIMENTO;
+    $('ferramentas').hidden = S.aba !== 'pessoas' && !(S.depto && S.aba !== 'painel');
+    $('filtro-atend').hidden = !atende();
+    $('filtro-pessoa').hidden = !atende();
     $('filtro-dep').hidden = meuDep;
     $('painel-modo').hidden = S.aba !== 'painel' || meuDep;
     $('filtros').hidden = S.aba !== 'painel' || S.modo === 'equipe';
@@ -642,24 +682,22 @@
     status();
   }
 
-  // cartão do kanban: nome, próximo passo, decisão e planilha; embaixo, há quanto tempo e quem atende
+  // cartão do kanban: nome, próximo passo e planilha; embaixo, há quanto tempo e quem atende. O que a pessoa marcou
+  // no cadastro (membro, reconciliação...) fica só dentro da ficha
   // status: a primeira etiqueta do cartão (o departamento em Pessoas, o andamento em Departamentos)
   function cartao(p, sub, subClasse, status) {
     const minha = !!S.eu && p.atendente === S.eu;
-    const quem = !ATENDIMENTO ? null : p.atendente
+    const quem = !atende() ? null : p.atendente
       ? h('span', { class: 'kc-quem' + (minha ? ' minha' : ''), title: p.atendente }, [
         h('span', { class: 'av av-mini' + (minha ? ' av-eu' : ''), 'aria-hidden': 'true', text: iniciais(p.atendente) }),
         h('span', { text: minha ? 'Você' : curto(p.atendente) })])
-      : h('span', { class: 'kc-quem livre' }, [icone('circle-user'), h('span', { text: 'Ninguém' })]);
+      : semAtendente(p) ? h('span', { class: 'kc-quem livre' }, [icone('circle-user'), h('span', { text: 'Ninguém' })]) : null;
     const atraso = atrasado(p);
+    const origem = S.variasFontes ? h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta }) : null;
     return h('button', { type: 'button', class: 'kc', 'data-id': p.id, 'aria-label': rotuloAcessivel(p), 'aria-haspopup': 'dialog' }, [
       h('span', { class: 'kc-nome', text: p.nome }),
       h('span', { class: 'kc-sub' + (subClasse ? ' ' + subClasse : ''), text: sub }),
-      h('span', { class: 'kc-tags' }, [
-        status || null,
-        tagDecisao(p.decisao),
-        S.variasFontes ? h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta }) : null,
-      ]),
+      status || origem ? h('span', { class: 'kc-tags' }, [status || null, origem]) : null,
       h('span', { class: 'kc-pe' }, [
         p.quando ? h('span', { class: 'kc-dias' + (atraso ? ' atraso' : '') }, [icone(atraso ? 'triangle-alert' : 'clock'), h('span', { text: S.geral ? textoDias(p) : 'Decidiu ' + textoDias(p) })]) : h('span'),
         quem,
@@ -679,10 +717,10 @@
       h('div', { class: 'kcorpo' }, [].concat(cartoes.length ? cartoes : h('p', { class: 'kcol-vazia', text: vazia }), fim || [])),
     ]);
   }
-  // tag do andamento no departamento: conferir a integração ou já integrado
-  function tagStatus(integrado) {
-    return h('span', { class: 'tag tag-st ' + (integrado ? 'st-integrado' : 'st-conferir') },
-      [icone(integrado ? 'circle-check' : 'circle-dashed'), integrado ? 'Integrado' : 'Conferir integração']);
+  // quem recebeu a pessoa no departamento, em destaque no cartão; em amarelo enquanto ninguém anotou
+  function tagRecebeu(p) {
+    return h('span', { class: 'tag tag-st tag-rec' + (p.resp ? '' : ' st-conferir') },
+      [icone(p.resp ? 'user-check' : 'circle-user'), h('span', { text: p.resp ? 'Recebido por ' + p.resp : 'Falta anotar quem recebeu' })]);
   }
 
   // No celular o quadro ganha uma barra com setas: passa de uma coluna à outra sem arrastar e mostra
@@ -760,16 +798,17 @@
     }
     vazio.hidden = true;
     const quadro = h('div', { class: 'quadro' });
-    ETAPAS.forEach((et, i) => {
+    ETAPAS.forEach(et => {
       const doGrupo = lista.filter(p => etapa(p) === et.k).sort(porData);
-      const cartoes = doGrupo.map(p => concluida(p) && et.k === 'dep' ? cartao(p, 'Integrado', 'feito', tagDepto(p)) : cartao(p, proximoTexto(p), '', tagDepto(p)));
+      const pronto = p => et.k === 'dep' && integrada(p) && (concluida(p) || soVer(p));
+      const cartoes = doGrupo.map(p => pronto(p) ? cartao(p, 'Integrado', 'feito', tagDepto(p)) : cartao(p, proximoTexto(p), '', tagDepto(p)));
       quadro.append(coluna(et.k, et.nome, iconeEtapa(et.k), cartoes,
-        i === 0 && !S.pessoas.length ? 'Quem preencher a página aparece aqui.' : 'Ninguém nesta etapa'));
+        et.vazia || 'Ninguém nesta etapa'));
     });
     montarQuadro(el, quadro, 'pessoas');
   }
 
-  // o quadro de quem é do departamento: uma coluna por andamento, só com as pessoas dele
+  // o quadro de quem é do departamento, só com as pessoas dele: aguardando integração, integrados e quem não vai ficar
   function renderMeuDep() {
     const el = $('deps');
     const vazio = (ic, tit, txt, rot, acao) => el.replaceChildren(h('div', { class: 'vazio' }, [
@@ -778,12 +817,14 @@
     if (!S.pessoas.length) { vazio('users', 'Ninguém por aqui ainda', 'Quando o DIM encaminhar alguém para este departamento, a pessoa aparece aqui.'); return; }
     const lista = visiveis();
     if (!lista.length) { vazio('search', 'Ninguém encontrado', 'Nenhum nome ou telefone com “' + S.busca.trim() + '”.', 'Limpar a busca', 'limpar-filtros'); return; }
-    const antes = (a, b) => (chegada(a) || 0) - (chegada(b) || 0) || porNome(a, b);
+    // primeiro quem ainda está sem quem recebeu; depois, quem chegou há mais tempo
+    const antes = (a, b) => (a.resp ? 1 : 0) - (b.resp ? 1 : 0) || (chegada(a) || 0) - (chegada(b) || 0) || porNome(a, b);
     const quadro = h('div', { class: 'quadro quadro-meu' });
-    const parte = (k, nome, ic, quem, sub, vazia) => quadro.append(coluna(k, nome, icone(ic, 'kcab-ic'), lista.filter(quem).sort(antes).map(sub), vazia));
-    parte('receber', 'Anotar quem recebeu', 'circle-user', p => !p.resp, p => cartao(p, textoChegada(p), p.deptoEm ? '' : 'falta'), 'Todo mundo já tem responsável');
-    parte('conferir', 'Conferir integração', 'circle-dashed', p => p.resp && !p.opiniao, p => cartao(p, 'Recebido por ' + p.resp), 'Ninguém para conferir agora');
-    parte('integrado', 'Integrados', 'circle-check', integrada, p => cartao(p, 'Recebido por ' + p.resp, 'feito'), 'Ninguém integrado ainda');
+    const parte = (k, nome, ic, quem, vazia) => quadro.append(coluna(k, nome, icone(ic, 'kcab-ic'), lista.filter(quem).sort(antes)
+      .map(p => (p.integrado && !p.opiniao ? cartao(p, 'Falta escrever o porquê', 'falta', tagRecebeu(p)) : cartao(p, textoChegada(p), '', tagRecebeu(p)))), vazia));
+    parte('m-aguardando', 'Aguardando integração', 'circle-dashed', aguarda, 'Ninguém aguardando agora');
+    parte('m-integrado', 'Integrados', 'circle-check', integrada, 'Ninguém integrado ainda');
+    parte('m-nao', 'Não vai ficar', 'circle-x', p => p.integrado === 'Não', 'Ninguém marcado até agora');
     montarQuadro(el, quadro, 'meu');
   }
 
@@ -791,15 +832,16 @@
     const enc = encaminhados();
     $('d-exportar').hidden = !S.admin || !enc.length;
     if (!S.geral) { renderMeuDep(); return; }
-    const integrado = integrada;
-    const semResp = enc.filter(p => !p.resp).length;
-    const conferir = enc.filter(p => p.resp && !p.opiniao).length;
-    const prontos = enc.filter(integrado).length;
+    const semResp = enc.filter(p => aguarda(p) && !p.resp).length;
+    const esperando = enc.filter(aguarda).length;
+    const prontos = enc.filter(integrada).length;
+    const foram = enc.filter(p => p.integrado === 'Não').length;
     tx($('deps-topo'), enc.length
       ? [enc.length + (enc.length === 1 ? ' pessoa encaminhada' : ' pessoas encaminhadas'),
-        semResp ? semResp + ' sem responsável' : '',
-        conferir ? conferir + ' para conferir a integração' : '',
-        prontos ? prontos + (prontos === 1 ? ' integrada' : ' integradas') : ''].filter(Boolean)
+        esperando ? esperando + ' aguardando integração' : '',
+        semResp ? semResp + ' sem quem recebeu' : '',
+        prontos ? prontos + (prontos === 1 ? ' integrada' : ' integradas') : '',
+        foram ? foram + (foram === 1 ? ' não vai ficar' : ' não vão ficar') : ''].filter(Boolean)
         .map(x => x.replace(/ /g, '\u00a0')).join('\u00a0· ') // a linha só quebra entre um número e outro
       : 'Quem escolher um departamento aparece aqui.');
     const nomes = nomesDeps(enc);
@@ -807,24 +849,24 @@
     const quadro = h('div', { class: 'quadro quadro-deps' });
     nomes.forEach((dep, i) => {
       const doDep = enc.filter(p => p.depto === dep).sort(porNome);
-      const ativos = doDep.filter(p => !integrado(p));
-      const feitos = doDep.filter(integrado);
-      // quem já foi integrado fica numa lista fechada no fim da coluna, para não encher o quadro
-      let fim = null;
-      if (feitos.length) {
-        const aberto = !!S.integrados[dep];
-        const lid = 'kint-' + i;
-        fim = h('div', { class: 'kint' + (aberto ? ' aberto' : '') }, [
-          h('button', { type: 'button', class: 'kint-btn', 'data-integrados': dep, 'aria-expanded': String(aberto), 'aria-controls': lid }, [
-            icone('circle-check'), h('span', { class: 'kint-rot', text: 'Integrados' }),
-            h('span', { class: 'kint-n', text: String(feitos.length) }), icone('chevron-down', 'kint-chev'),
+      const ativos = doDep.filter(aguarda);
+      // quem já foi integrado e quem não vai ficar ficam em listas fechadas no fim da coluna, para não encher o quadro
+      const fechada = (k, rot, ic, gente) => {
+        if (!gente.length) return null;
+        const chave = dep + '|' + k;
+        const aberto = !!S.integrados[chave];
+        const lid = 'kint-' + i + '-' + k;
+        return h('div', { class: 'kint kint-' + k + (aberto ? ' aberto' : '') }, [
+          h('button', { type: 'button', class: 'kint-btn', 'data-integrados': chave, 'aria-expanded': String(aberto), 'aria-controls': lid }, [
+            icone(ic), h('span', { class: 'kint-rot', text: rot }),
+            h('span', { class: 'kint-n', text: String(gente.length) }), icone('chevron-down', 'kint-chev'),
           ]),
-          h('div', { class: 'kint-lista', id: lid, hidden: !aberto }, feitos.map(p => cartao(p, 'Recebido por ' + p.resp, '', tagStatus(true)))),
+          h('div', { class: 'kint-lista', id: lid, hidden: !aberto }, gente.map(p => cartao(p, p.opiniao ? rot === 'Integrados' ? 'Integrado' : rot : 'Falta escrever o porquê', '', tagRecebeu(p)))),
         ]);
-      }
-      quadro.append(coluna('d' + i, dep, icone('building-2', 'kcab-ic'),
-        ativos.map(p => !p.resp ? cartao(p, 'Falta anotar quem recebeu', 'falta') : cartao(p, 'Recebido por ' + p.resp, '', tagStatus(false))),
-        feitos.length ? 'Todos já integrados' : 'Ninguém ainda', fim, doDep.length));
+      };
+      const fim = [fechada('sim', 'Integrados', 'circle-check', doDep.filter(integrada)), fechada('nao', 'Não vai ficar', 'circle-x', doDep.filter(p => p.integrado === 'Não'))].filter(Boolean);
+      quadro.append(coluna('d' + i, dep, icone('building-2', 'kcab-ic'), ativos.map(p => cartao(p, 'Aguardando integração', '', tagRecebeu(p))),
+        fim.length ? 'Ninguém aguardando agora' : 'Ninguém ainda', fim, doDep.length));
     });
     montarQuadro($('deps'), quadro, 'deps');
   }
@@ -835,18 +877,15 @@
   function linkWhats(p, texto) {
     return 'https://wa.me/55' + p.fone + (texto ? '?text=' + encodeURIComponent(texto) : '');
   }
-  const boasVindasDe = p => BOAS_VINDAS.find(b => b.lista.test(p.origem)) || null;
   // dois botões, porque o sistema não sabe se é irmão ou irmã e não tenta adivinhar pelo nome
   function enviarBoas(p) {
     if (!p.fone) return null;
-    const b = boasVindasDe(p);
-    if (!b) return h('div', { class: 'boas' }, h('p', { class: 'boas-dica', text: 'Esta lista ainda não tem mensagem pronta. O botão WhatsApp abre a conversa em branco.' }));
     return h('div', { class: 'boas', role: 'group', 'aria-labelledby': 'boas-dica' }, [
       h('p', { class: 'boas-dica', id: 'boas-dica', text: 'Ainda não? Escolha abaixo e o WhatsApp abre com a mensagem pronta.' }),
       h('div', { class: 'boas-ops' }, [['Irmão', false], ['Irmã', true]].map(([rot, f]) => h('a', {
-        class: 'boas-op', href: linkWhats(p, b.texto(f)), target: '_blank', rel: 'noopener noreferrer',
+        class: 'boas-op', href: linkWhats(p, boasVindas(f)), target: '_blank', rel: 'noopener noreferrer',
         'data-acao': 'whats', 'data-foco': 'boas-' + (f ? 'a' : 'o'), 'aria-label': 'Enviar as boas-vindas para ' + (f ? 'irmã' : 'irmão'),
-      }, [icone('whatsapp'), h('span', { text: rot })]))),
+      }, [icone('message-circle'), h('span', { text: rot })]))),
     ]);
   }
 
@@ -857,18 +896,22 @@
       return h('div', { class: 'simnao', role: 'group', 'aria-labelledby': rot }, SIM_NAO.map(v =>
         h('button', {
           type: 'button', class: 'op ' + (v === 'Sim' ? 'op-sim' : 'op-nao'), 'aria-pressed': String(p[q.k] === v),
-          'data-campo': q.k, 'data-valor': v, 'data-foco': onde + '-' + q.k + '-' + v, text: v,
+          'data-campo': q.k, 'data-valor': v, 'data-foco': onde + '-' + q.k + '-' + v, text: q.rot ? q.rot[v] : v,
         })));
     }
     if (q.tipo === 'depto') {
       const g = h('div', { class: 'deps-ops', role: 'group', 'aria-labelledby': rot });
-      // "Membro AD Brás" é a resposta de quem não vai para nenhum departamento: fica por último, na largura toda
-      const membro = d => d === MEMBRO;
-      const ordem = S.deps.map((d, i) => [d, i]).sort((x, y) => (membro(x[0]) ? 1 : 0) - (membro(y[0]) ? 1 : 0));
-      ordem.forEach(([d, i]) => g.append(h('button', {
-        type: 'button', class: 'dep-op' + (membro(d) ? ' dep-membro' : ''), 'aria-pressed': String(p.depto === d),
-        'data-campo': 'depto', 'data-valor': d, 'data-foco': onde + '-dep-' + i,
-      }, membro(d) ? [h('span', { text: d }), h('small', { text: 'Não vai para um departamento, só quer congregar na sede' })] : d.replace('/', '/\u200b')))); // nome com barra pode quebrar depois dela
+      // o recomendado vem primeiro e "Membro AD Brás" (que vai para a Secretaria) por último, os dois na largura toda
+      const rec = recomendado(p);
+      const peso = d => (rec && d === rec.dep ? 0 : d === SECRETARIA ? 2 : 1);
+      S.deps.map((d, i) => [d, i]).sort((x, y) => peso(x[0]) - peso(y[0]) || x[1] - y[1]).forEach(([d, i]) => {
+        const nota = rec && d === rec.dep ? rec.txt : d === SECRETARIA ? 'Vai para a Secretaria: só quer congregar na sede' : '';
+        const nome = d === SECRETARIA ? MEMBRO : d.replace('/', '/\u200b'); // nome com barra pode quebrar depois dela
+        g.append(h('button', {
+          type: 'button', class: 'dep-op' + (nota ? ' dep-largo' : '') + (rec && d === rec.dep ? ' dep-rec' : ''), 'aria-pressed': String(p.depto === d),
+          'data-campo': 'depto', 'data-valor': d, 'data-foco': onde + '-dep-' + i,
+        }, nota ? [h('span', { text: nome }), h('small', { text: nota })] : nome));
+      });
       // valor escrito direto na planilha, fora da lista: aparece, mas não se escolhe por aqui
       if (p.depto && S.deps.indexOf(p.depto) < 0) g.append(h('span', { class: 'dep-op fora', 'aria-pressed': 'true', text: p.depto }));
       return g;
@@ -886,10 +929,7 @@
     ]);
   }
 
-  function valorPasso(p, q) {
-    if (q.tipo === 'simnao') return p[q.k];
-    return p[q.k];
-  }
+  const valorPasso = (p, q) => (q.rot ? q.rot[p[q.k]] || '' : p[q.k]);
   function iconePasso(p, q, agora) {
     if (agora) return iconeEtapa(etapa(p), 'p-ic agora');
     const v = p[q.k];
@@ -905,47 +945,93 @@
       h('button', { type: 'button', class: 'fechar', 'data-acao': 'fechar', 'data-foco': 'fechar', 'aria-label': 'Fechar a ficha' }, icone('x')),
     ]));
     const corpo = h('div', { class: 'ficha-corpo' });
+    const ver = soVer(p); // só para visualizar: nenhum campo, nenhum botão que muda a ficha
 
     corpo.append(h('header', { class: 'pessoa-cab' }, [
       h('h2', { id: 'ficha-nome', tabindex: '-1', text: p.nome }),
-      h('p', { class: 'pessoa-meta' }, [tagDepto(p), tagDecisao(p.decisao), h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta })]),
-      p.quando ? h('p', { class: 'pessoa-data', text: (p.decisao === 'Sou visitante' ? 'Visitou em ' : 'Decidiu em ') + dataBr(p.quando) + ' · ' + textoDias(p) }) : null,
+      h('p', { class: 'pessoa-meta' }, [tagDepto(p), h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta })]),
+      p.decisao ? h('p', { class: 'pessoa-cadastro' }, ['Cadastro inicial: ', h('b', { text: p.decisao })]) : null,
+      p.quando ? h('p', { class: 'pessoa-data', text: (p.decisao === VISITA ? 'Visitou em ' : 'Decidiu em ') + dataBr(p.quando) + ' · ' + textoDias(p) }) : null,
       S.geral && p.adicionado ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No sistema desde ' + dataBr(p.adicionado) }) : null,
       !S.geral && p.deptoEm ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No departamento desde ' + dataBr(p.deptoEm) }) : null,
       p.naPlanilha ? null : h('p', { class: 'pessoa-fora', text: 'Esta linha saiu da planilha. A cópia continua guardada no sistema.' }),
       p.whats ? h('p', { class: 'pessoa-fone', text: p.whats }) : null,
       p.editado ? h('p', { class: 'pessoa-editado', text: textoEditado(p.editado) }) : null,
-      h('button', { type: 'button', class: 'btn-editar', id: 'ficha-editar', 'data-acao': 'editar', 'data-foco': 'editar' }, [icone('user-pen'), h('span', { text: 'Editar dados' })]),
     ]));
-    if (p.fone) {
+    // editar, conversar e ligar: os três na mesma linha
+    if (p.fone || !ver) {
       corpo.append(h('div', { class: 'acoes' }, [
-        h('a', { class: 'acao acao-wa', href: linkWhats(p), target: '_blank', rel: 'noopener noreferrer', 'data-acao': 'whats', 'data-foco': 'wa' }, [icone('whatsapp'), 'WhatsApp']),
-        h('a', { class: 'acao', href: 'tel:+55' + p.fone, 'data-foco': 'tel' }, [icone('phone'), 'Ligar']),
+        ver ? null : h('button', { type: 'button', class: 'acao', id: 'ficha-editar', 'data-acao': 'editar', 'data-foco': 'editar' }, [icone('user-pen'), h('span', { text: 'Editar dados' })]),
+        !p.fone ? null : h('a', { class: 'acao acao-wa', href: linkWhats(p), target: '_blank', rel: 'noopener noreferrer', 'data-acao': 'whats', 'data-foco': 'wa' }, [icone('message-circle'), h('span', { text: 'Acessar Conversa' })]),
+        !p.fone ? null : h('a', { class: 'acao', href: 'tel:+55' + p.fone, 'data-foco': 'tel' }, [icone('phone'), h('span', { text: 'Ligar' })]),
       ]));
     }
 
     // próximo passo: só a pergunta que falta, em destaque
     const prox = falta(p);
-    if (prox) {
+    // uma pergunta e a resposta à direita; toque para mudar. fixo: só para ver
+    const linhaPasso = (k, fixo) => {
+      const q = PASSOS.find(x => x.k === k);
+      const agora = q.k === prox;
+      const aberto = !agora && !fixo && S.editando === q.k;
+      const v = valorPasso(p, q);
+      const li = h('li', { class: 'passo', 'aria-busy': S.salvando[p.id + '|' + q.k] ? 'true' : null });
+      li.append(h(fixo ? 'div' : 'button', fixo ? { class: 'passo-btn passo-fixo' } : {
+        type: 'button', class: 'passo-btn', 'data-editar': q.k, 'data-foco': 'passo-' + q.k,
+        'aria-expanded': agora ? null : String(aberto),
+      }, [
+        iconePasso(p, q, agora),
+        h('span', { class: 'p-meio' }, [
+          h('span', { class: 'p-txt', id: 'q-ed-' + q.k, text: q.curto }),
+          h('span', { class: 'p-val' + (agora ? ' agora' : '') + (!agora && q.multi && v ? ' p-longo' : ''), text: agora ? 'Agora' : v || 'Sem resposta' }),
+        ]),
+        agora || fixo ? null : icone('chevron-right', 'chev'),
+      ]));
+      if (aberto) li.append(h('div', { class: 'passo-editor' }, controle(p, q, 'ed')));
+      return li;
+    };
+    // no departamento, quem recebeu a pessoa abre a ficha
+    if (!S.geral && p.resp) corpo.append(h('ol', { class: 'g passos g-recebeu' }, linhaPasso('resp')));
+    if (prox && ver) {
+      corpo.append(h('section', { class: 'proximo so-ver', 'aria-label': 'Só para visualizar' }, [
+        h('p', { class: 'proximo-rot' }, [icone('eye'), 'Só para visualizar']),
+        h('h3', { class: 'proximo-q', text: 'Com o departamento ' + p.depto }),
+        h('p', { class: 'proximo-dica', text: p.resp ? 'Recebido por ' + p.resp : 'Falta o departamento anotar quem recebeu a pessoa.' }),
+        p.resp ? h('p', { class: 'proximo-dica', text: 'Situação: ' + situacaoDep(p).toLowerCase() }) : null,
+        h('p', { class: 'proximo-dica', text: 'Daqui em diante, só o departamento ou um ADM muda esta ficha.' }),
+      ]));
+    } else if (prox === 'integrado' || prox === 'opiniao') {
+      // as duas escolhas e, embaixo, o porquê: a pergunta só sai daqui com as duas respostas
+      const [q, pq] = PASSOS_DEPTO.map(k => PASSOS.find(x => x.k === k));
+      corpo.append(h('section', { class: 'proximo', 'aria-label': 'Próximo passo', 'aria-busy': S.salvando[p.id + '|integrado'] || S.salvando[p.id + '|opiniao'] ? 'true' : null }, [
+        h('p', { class: 'proximo-rot' }, [iconeEtapa(etapa(p)), 'Próximo passo']),
+        h('h3', { class: 'proximo-q', id: 'q-prox-integrado', text: q.q }),
+        controle(p, q, 'prox'),
+        h('p', { class: 'proximo-pq' + (p.integrado ? ' falta' : ''), id: 'q-prox-opiniao', text: p.integrado ? 'Por quê? Falta escrever.' : 'Por quê?' }),
+        controle(p, pq, 'prox'),
+      ]));
+    } else if (prox) {
       const q = PASSOS.find(x => x.k === prox);
       corpo.append(h('section', { class: 'proximo', 'aria-label': 'Próximo passo', 'aria-busy': S.salvando[p.id + '|' + q.k] ? 'true' : null }, [
         h('p', { class: 'proximo-rot' }, [iconeEtapa(etapa(p)), 'Próximo passo']),
         h('h3', { class: 'proximo-q', id: 'q-prox-' + q.k, text: q.q }),
         prox === 'resposta' && p.resposta === 'Não' ? h('p', { class: 'proximo-dica', text: 'Ainda sem resposta. Vale tentar de novo pelo WhatsApp ou ligar.' }) : null,
         prox === 'depto' && p.form && p.form.dep ? h('p', { class: 'proximo-dica', text: 'No formulário, a pessoa escolheu: ' + p.form.dep + '.' }) : null,
-        prox === 'opiniao' ? h('p', { class: 'proximo-dica', text: 'Pergunte como a pessoa está se sentindo no departamento. Ao salvar, ela fica como integrada.' }) : null,
         controle(p, q, 'prox'),
         prox === 'boas' ? enviarBoas(p) : null,
       ]));
     } else {
-      const nao = p.fica === 'Não';
+      const nao = saiu(p);
+      const daIgreja = p.fica === 'Não'; // disse à equipe geral, antes de ir para um departamento
       corpo.append(h('section', { class: 'proximo feito' + (nao ? ' nao' : '') }, [
         icone(nao ? 'circle-x' : 'circle-check'),
-        h('div', null, [
-          h('b', { text: nao ? 'Não vai ficar na AD Brás' : 'Integrado' }),
-          h('span', { text: nao ? p.motivo : 'Em ' + p.depto + ', recebido por ' + p.resp }),
-          nao ? h('span', { text: 'Mora em ' + p.mora }) : null,
-          nao ? h('span', { text: 'Vai para ' + p.igreja }) : null,
+        h('div', null, daIgreja ? [
+          h('b', { text: 'Não vai ficar na AD Brás' }), h('span', { text: p.motivo }),
+          h('span', { text: 'Mora em ' + p.mora }), h('span', { text: 'Vai para ' + p.igreja }),
+        ] : [
+          h('b', { text: nao ? 'Não vai ficar' : 'Integrado' }),
+          h('span', { text: (nao ? '' : 'Em ') + p.depto + ', recebido por ' + p.resp }),
+          h('span', { class: 'feito-pq', text: 'Por quê: ' + p.opiniao }),
         ]),
       ]));
     }
@@ -962,15 +1048,16 @@
     // atendimento: qualquer pessoa da equipe continua o atendimento (mesmo que seja de outra) ou repassa
     const minha = !!S.eu && p.atendente === S.eu;
     const fim = concluida(p);
-    const possoAgir = !!S.eu && !fim;
+    const possoAgir = !!S.eu && !fim && !ver;
     const g = h('div', { class: 'g' });
     g.append(h('div', { class: 'celula' }, [
       p.atendente
         ? h('span', { class: 'av' + (minha ? ' av-eu' : ''), 'aria-hidden': 'true', text: iniciais(p.atendente) })
         : h('span', { class: 'av ninguem', 'aria-hidden': 'true' }, icone('circle-user')),
       h('span', { class: 'cel-txt' + (p.atendente ? '' : ' ninguem') }, p.atendente
-        ? [minha ? 'Você' : p.atendente, h('small', { text: fim ? (minha ? 'atendeu esta pessoa' : 'atendeu') : 'está atendendo' })]
+        ? [minha ? 'Você' : p.atendente, h('small', { text: fim || ver ? 'atendeu esta pessoa' : 'está atendendo' })]
         : fim ? ['Ninguém marcado', h('small', { text: 'A jornada terminou sem atendente anotado' })]
+          : encaminhada(p) ? ['Ninguém marcado', h('small', { text: 'Agora quem cuida é o departamento' })]
           : ['Ninguém atendendo', h('small', { text: 'Esta pessoa ainda espera alguém da equipe' })]),
     ]));
     if (possoAgir && !minha) {
@@ -980,7 +1067,7 @@
         icone('chevron-right', 'chev'),
       ]));
     }
-    const outros = fim ? [] : S.equipe.filter(n => n !== p.atendente);
+    const outros = fim || ver ? [] : S.equipe.filter(n => n !== p.atendente && n !== S.eu);
     if (outros.length) {
       const sel = h('select', { 'data-acao': 'atendente', 'data-foco': 'atend', 'aria-label': 'Repassar o atendimento para outra pessoa da equipe' });
       sel.append(h('option', { value: '', disabled: true, text: 'Escolha quem vai atender' }));
@@ -991,19 +1078,30 @@
         h('span', { class: 'cel-txt', text: p.atendente ? 'Repassar para outra pessoa' : 'Passar para alguém da equipe' }),
         icone('chevron-right', 'chev'), sel,
       ]));
-    } else if (!fim && !S.equipe.length) {
+    } else if (!fim && !ver && !S.equipe.length) {
       g.append(h('p', { class: 'celula cel-txt ninguem', text: S.admin ? 'Para marcar quem atende, cadastre a equipe no Painel, em Equipe e acessos.' : 'Ainda não há equipe cadastrada. Peça a um admin do DIM.' }));
     }
     const atendimento = [h('h3', { class: 'g-rot', text: 'Atendimento' }), g];
 
+    // enquanto a integração é a pergunta da vez, o porquê já aparece lá em cima
+    const visivel = k => { const q = PASSOS.find(x => x.k === k); return (!q.se || q.se(p)) && !(k === 'opiniao' && prox === 'integrado' && !ver); };
+    const grupo = (tit, ks) => { if (ks.length) corpo.append(h('h3', { class: 'g-rot', text: tit }), h('ol', { class: 'g passos' }, ks.map(k => linhaPasso(k, ver || (!S.geral && DEPTO_MUDA.indexOf(k) < 0))))); };
+    // no departamento, tudo o que já foi respondido vem antes das observações. As duas respostas dele só entram aqui
+    // depois de prontas, para poder mudar; até lá, estão no próximo passo
+    if (!S.geral) {
+      if (!prox) grupo('No departamento', PASSOS_DEPTO.filter(visivel));
+      grupo('Respostas anteriores', ANTERIORES.filter(visivel));
+    }
+
     // observações: endereço, recados, o que a equipe quiser anotar
     const obs = h('textarea', {
-      rows: '3', maxlength: String(OBS_MAX), placeholder: 'Endereço, melhor horário para falar, recados…',
+      rows: '3', maxlength: String(OBS_MAX), placeholder: 'Endereço, melhor horário,\u00a0recados',
       'data-texto': 'obs', 'data-longo': '1', 'data-foco': 'obs', 'aria-labelledby': 'rot-obs', 'aria-describedby': 'obs-dica',
       autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'enter',
     });
     obs.value = p.obs;
-    corpo.append(h('h3', { class: 'g-rot', id: 'rot-obs', text: 'Observações' }),
+    if (ver && p.obs) corpo.append(h('h3', { class: 'g-rot', text: 'Observações' }), h('div', { class: 'g' }, h('p', { class: 'celula obs-ver', text: p.obs })));
+    if (!ver) corpo.append(h('h3', { class: 'g-rot', id: 'rot-obs', text: 'Observações' }),
       h('div', { class: 'texto obs', 'aria-busy': S.salvando[p.id + '|obs'] ? 'true' : null }, [
         obs,
         h('div', { class: 'obs-pe' }, [
@@ -1012,31 +1110,9 @@
         ]),
       ]));
 
-    // jornada: as perguntas do acompanhamento, com a resposta à direita; toque para mudar
-    const ol = h('ol', { class: 'g passos' });
-    PASSOS.forEach(q => {
-      if (S.geral ? q.se && !q.se(p) : PASSOS_DEPTO.indexOf(q.k) < 0) return;
-      const agora = q.k === prox;
-      const aberto = !agora && S.editando === q.k;
-      const v = valorPasso(p, q);
-      const li = h('li', { class: 'passo', 'aria-busy': S.salvando[p.id + '|' + q.k] ? 'true' : null });
-      li.append(h('button', {
-        type: 'button', class: 'passo-btn', 'data-editar': q.k, 'data-foco': 'passo-' + q.k,
-        'aria-expanded': agora ? null : String(aberto),
-      }, [
-        iconePasso(p, q, agora),
-        h('span', { class: 'p-meio' }, [
-          h('span', { class: 'p-txt', id: 'q-ed-' + q.k, text: q.curto }),
-          h('span', { class: 'p-val' + (agora ? ' agora' : '') + (!agora && q.multi && v ? ' p-longo' : ''), text: agora ? 'Agora' : v || 'Sem resposta' }),
-        ]),
-        agora ? null : icone('chevron-right', 'chev'),
-      ]));
-      if (aberto) li.append(h('div', { class: 'passo-editor' }, controle(p, q, 'ed')));
-      ol.append(li);
-    });
-    corpo.append(h('h3', { class: 'g-rot', text: S.geral ? 'Jornada' : 'No departamento' }), ol);
-    // o atendimento fecha a ficha: tudo o mais vem antes
-    if (ATENDIMENTO) corpo.append(...atendimento);
+    if (S.geral) grupo('Jornada', PASSOS.map(q => q.k).filter(visivel));
+    // jornada: as perguntas do acompanhamento, com a resposta à direita. O atendimento fecha a ficha: tudo o mais vem antes
+    if (atende() && (p.atendente || !ver)) corpo.append(...atendimento);
     if (p.atualizado) corpo.append(h('p', { class: 'ficha-rodape', text: 'Última mudança: ' + p.atualizado }));
     // apagar fica por último, longe do resto, e só para admin (vai para a lixeira)
     if (S.admin) {
@@ -1233,7 +1309,10 @@
 
   // resposta de uma pergunta da jornada: se ninguém atende a pessoa, quem respondeu passa a atender
   function responder(p, campo, para) {
-    const assumir = ATENDIMENTO && !!para && !p.atendente && !!S.eu && S.equipe.indexOf(S.eu) >= 0;
+    // (quem já está com um departamento é cuidado por lá)
+    const assumir = atende() && !!para && !p.atendente && !encaminhada(p) && !!S.eu && S.equipe.indexOf(S.eu) >= 0;
+    // escolher o departamento encerra o atendimento: quem atendeu é anotado antes, e o Desfazer é o da escolha
+    if (assumir && campo === 'depto') { salvar(p, 'atendente', S.eu); salvar(p, campo, para); return; }
     salvar(p, campo, para);
     if (assumir) salvar(p, 'atendente', S.eu, false, 'Salvo. Agora você atende ' + primeiroNome(p.nome));
   }
@@ -1243,6 +1322,7 @@
     if (de === para) return;
     const id = p.id;
     const chave = id + '|' + campo;
+    const recomeca = campo === 'depto' && !!de && !!p.resp; // mudou de departamento: quem recebeu e a integração eram do outro
     p[campo] = para; // a tela já mostra a mudança; se não salvar, volta
     if (S.editando === campo) S.editando = '';
     S.pendentes++;
@@ -1254,6 +1334,7 @@
         if (r.ok) {
           if (r.pessoa) trocar(r.pessoa);
           if (desfazendo) aviso('Mudança desfeita');
+          else if (recomeca) aviso(para ? 'Salvo. Em ' + para + ', a integração começa do zero' : 'Salvo. A pessoa saiu do departamento', null, null, 6000);
           else aviso(msgOk || 'Salvo', 'Desfazer', () => { const q = achar(id); if (q && q[campo] === para) salvar(q, campo, de, true); });
         } else if (r.erro === 'conflito' && r.pessoa) {
           trocar(r.pessoa);
@@ -1313,7 +1394,7 @@
   // Meu perfil: os dados da própria pessoa e a troca do nome, confirmada com a senha dela
   function abrirPerfil(volta) {
     const meus = S.pessoas.filter(p => p.atendente === S.eu);
-    const agora = meus.filter(p => !concluida(p)).length;
+    const agora = meus.filter(p => !concluida(p) && !soVer(p)).length;
     const feitos = meus.length - agora;
     const dado = (rot, v) => h('div', { class: 'perfil-dado' }, [h('dt', { text: rot }), h('dd', { text: v })]);
     const topo = h('div', { class: 'perfil' }, [
@@ -1327,8 +1408,8 @@
       h('dl', { class: 'perfil-dados' }, [
         dado('Usuário para entrar', S.usuario),
         S.desde ? dado('Na equipe desde', dataBr(S.desde)) : null,
-        !ATENDIMENTO ? null : dado('Atendendo agora', agora === 1 ? '1 pessoa' : fmt(agora) + ' pessoas'),
-        !ATENDIMENTO ? null : dado('Já atendeu', feitos === 1 ? '1 pessoa' : fmt(feitos) + ' pessoas'),
+        !atende() ? null : dado('Atendendo agora', agora === 1 ? '1 pessoa' : fmt(agora) + ' pessoas'),
+        !atende() ? null : dado('Já atendeu', feitos === 1 ? '1 pessoa' : fmt(feitos) + ' pessoas'),
       ]),
       h('button', { type: 'button', class: 'perfil-senha', 'data-perfil': 'senha' }, [icone('key-round'), h('span', { text: 'Trocar minha senha' }), icone('chevron-right', 'chev')]),
     ]);
@@ -1434,7 +1515,8 @@
     const P = S.painel;
     return S.pessoas.filter(p => {
       if (!noPeriodo(p.quando, per)) return false;
-      if (P.pessoa === NINGUEM ? !!p.atendente : P.pessoa && p.atendente !== P.pessoa) return false;
+      if (P.pessoa === NINGUEM ? !semAtendente(p) : P.pessoa && p.atendente !== P.pessoa) return false;
+      if (P.dec && p.decisao !== P.dec) return false;
       if (P.dep === SEM_DEP ? encaminhada(p) : P.dep && p.depto !== P.dep) return false;
       return true;
     });
@@ -1459,8 +1541,9 @@
   }
   function prepararFiltros() {
     const P = S.painel;
-    if (!ATENDIMENTO) P.pessoa = '';
+    if (!atende()) P.pessoa = '';
     P.pessoa = opcoes($('f-pessoa'), [['', 'Toda a equipe']].concat(equipePainel().map(n => [n, n]), [[NINGUEM, 'Sem atendente']]), P.pessoa);
+    P.dec = opcoes($('f-dec'), [['', 'Todas as decisões']].concat(DECISOES.map(d => [d, DECISAO_CURTA[d]])), P.dec);
     P.dep = opcoes($('f-dep'), [['', 'Todos os departamentos']].concat(depsPainel().map(n => [n, n]), [[SEM_DEP, 'Sem departamento ainda']]), P.dep);
     $('f-periodo').value = P.periodo;
     $('f-datas').hidden = P.periodo !== 'datas';
@@ -1470,8 +1553,8 @@
     $('f-de').max = hoje;
     $('f-ate').max = hoje;
     if (!S.admin) P.dep = ''; // o departamento de quem não é admin vem da conta, não do filtro
-    $('f-limpar').hidden = P.periodo === 'tudo' && !P.pessoa && !P.dep;
-    [['f-periodo', P.periodo !== 'tudo'], ['f-pessoa', !!P.pessoa], ['f-dep', !!P.dep]].forEach(x => {
+    $('f-limpar').hidden = P.periodo === 'tudo' && !P.pessoa && !P.dec && !P.dep;
+    [['f-periodo', P.periodo !== 'tudo'], ['f-pessoa', !!P.pessoa], ['f-dec', !!P.dec], ['f-dep', !!P.dep]].forEach(x => {
       const sel = $(x[0]);
       const f = sel.closest('.filtro');
       f.classList.toggle('ativo', x[1]);
@@ -1620,8 +1703,16 @@
     };
   }
 
-  // tipo de decisão: uma barra dividida, com legenda
-  function cardTipo(F, metade) {
+  // números lado a lado dentro de um cartão: rótulo, número grande e o que ele representa
+  function numeros(itens, classe) {
+    return h('ul', { class: 'nums' + (classe ? ' ' + classe : '') }, itens.map(x => h('li', { class: 'dado' }, [
+      h('span', { class: 'dado-rot' }, [x.cor == null ? null : h('span', { class: 'sw dc' + x.cor, 'aria-hidden': 'true' }), h('span', { text: x.rot })]),
+      h('b', { class: 'dado-v', text: fmt(x.n) }),
+      h('span', { class: 'dado-sub', text: x.sub }),
+    ])));
+  }
+  // decisões: quantas pessoas marcaram cada uma, em número, e a barra que compara as quatro
+  function cardTipo(F) {
     const tipos = DECISOES.map((d, i) => ({ rot: DECISAO_CURTA[d], n: F.filter(p => p.decisao === d).length, c: i }));
     const soma = tipos.reduce((s, t) => s + t.n, 0);
     const barra = h('div', { class: 'seg-barra' }, tipos.filter(t => t.n).map(t => {
@@ -1631,46 +1722,76 @@
       return s;
     }));
     return {
-      card: card('Tipo de decisão', 'O que cada pessoa marcou na página', h('div', null, [
-        barra,
-        h('ul', { class: 'legenda' }, tipos.map(t => h('li', null, [
-          h('span', { class: 'sw dc' + t.c, 'aria-hidden': 'true' }),
-          h('span', { class: 'leg-rot', text: t.rot }),
-          h('span', { class: 'leg-n', text: fmt(t.n) + ' · ' + pct(t.n, soma) + '%' }),
-        ]))),
-      ]), { id: 'c-tipo', largo: !metade }),
-      tabela: { tit: 'Tipo de decisão', cab: ['Decisão', 'Pessoas', '%'], linhas: tipos.map(t => [t.rot, t.n, { pct: soma ? t.n / soma : 0 }]) },
+      card: card('Decisões', 'Quantas pessoas marcaram cada uma', h('div', { class: 'decs' }, [
+        numeros(tipos.map(t => ({ rot: t.rot, n: t.n, sub: pct(t.n, soma) + '%', cor: t.c })), 'nums-4'), barra,
+      ]), { id: 'c-tipo', largo: true }),
+      tabela: { tit: 'Decisões', cab: ['Decisão', 'Pessoas', '%'], linhas: tipos.map(t => [t.rot, t.n, { pct: soma ? t.n / soma : 0 }]) },
+    };
+  }
+
+  // membros: quem quer ser (marcou no cadastro), em que departamento está, e quem já é membro ou batizado (perguntas da ficha)
+  function cardMembros(F, geral) {
+    const dec = S.painel.dec;
+    const comQuer = !dec || dec === QUER_SER; // com o filtro em outra decisão, ninguém aqui quer ser membro
+    const quer = F.filter(p => p.decisao === QUER_SER);
+    const ficam = F.filter(p => !saiu(p));
+    const ja = ficam.filter(p => p.membro === 'Sim');
+    const bat = ficam.filter(p => p.batizado === 'Sim');
+    const deTodos = n => pct(n, F.length) + '% das pessoas';
+    const topo = numeros([
+      comQuer ? { rot: 'Querem ser membros', n: quer.length, sub: deTodos(quer.length) } : null,
+      { rot: 'Já são membros', n: ja.length, sub: deTodos(ja.length) }, { rot: 'Já são batizados', n: bat.length, sub: deTodos(bat.length) },
+    ].filter(Boolean), comQuer ? 'nums-3' : 'nums-2');
+    const conta = (rot, quem) => ({ rot, quer: quer.filter(quem).length, ja: ja.filter(quem).length, bat: bat.filter(quem).length });
+    const linhas = !geral ? [] : depsPainel().map(d => conta(d, p => encaminhada(p) && !saiu(p) && p.depto === d))
+      .sort((a, b) => b.quer - a.quer || a.rot.localeCompare(b.rot, 'pt-BR'))
+      .concat([conta('Ainda sem departamento', p => !saiu(p) && !encaminhada(p)), conta('Não vão ficar', saiu)])
+      .filter(x => x.quer || x.ja || x.bat);
+    const comBarra = linhas.filter(x => x.quer);
+    const cab = ['Departamento', 'Querem ser membros', 'Já são membros', 'Já são batizados'];
+    const tab = linhas.map(x => [x.rot, x.quer, x.ja, x.bat]);
+    if (linhas.length) tab.push(['Total', quer.length, ja.length, bat.length]);
+    return {
+      card: card('Membros', geral ? 'Quem quer ser membro, no total e em cada departamento' : 'Quem quer ser membro, quem já é e quem já é batizado', h('div', null, [
+        topo,
+        !comBarra.length ? null : h('h3', { class: 'card-sec', text: 'Querem ser membros, por departamento' }),
+        !comBarra.length ? null : barras(comBarra.map(x => ({ rot: x.rot, n: x.quer, dica: x.rot + ': ' + plural(x.quer, 'pessoa quer ser membro', 'pessoas querem ser membros') + ' · ' + pct(x.quer, quer.length) + '%' })), Math.max.apply(null, comBarra.map(x => x.quer))),
+      ]), { id: 'c-membros', largo: true, tabela: tab.length ? tabela(cab, tab.map(l => l.map((c, i) => (i ? fmt(c) : c)))) : null }),
+      tabela: { tit: 'Membros', cab: geral ? cab : ['Situação', 'Pessoas'], linhas: geral ? tab
+        : [comQuer ? ['Querem ser membros', quer.length] : null, ['Já são membros', ja.length], ['Já são batizados', bat.length]].filter(Boolean) },
     };
   }
 
   // painel de um departamento: só as pessoas dele, contadas pela data em que chegaram. Nada do total da igreja aparece.
   function renderPainelDep(dep, per) {
     const todos = S.pessoas.filter(p => encaminhada(p) && p.depto === dep);
-    const F = todos.filter(p => noPeriodo(chegada(p), per));
+    const dec = S.painel.dec;
+    const F = todos.filter(p => noPeriodo(chegada(p), per) && (!dec || p.decisao === dec));
     const total = F.length;
     const m = $('metricas');
     relatorio = null;
     $('f-exportar').hidden = !total;
-    resumoPainel(dep + ' · ' + plural(total, 'pessoa', 'pessoas') + (S.painel.periodo === 'tudo' ? '' : ' no período'));
+    resumoPainel(dep + ' · ' + plural(total, 'pessoa', 'pessoas') + (S.painel.periodo === 'tudo' ? '' : ' no período') + (dec ? ' · ' + DECISAO_CURTA[dec] : ''));
     const integ = F.filter(integrada).length;
     const semResp = F.filter(p => !p.resp).length;
-    const conferir = total - integ - semResp;
+    const espera = F.filter(aguarda).length;
+    const foram = total - integ - espera;
     const kpis = h('div', { class: 'kpis kpis-4' }, [
       kpi('Encaminhados ao departamento', total, 'heroi', null, per.txt),
       kpi('Integrados', integ, '', null, total ? pct(integ, total) + '% dos encaminhados' : 'ninguém ainda'),
-      kpi('Para conferir a integração', conferir, '', null, conferir ? 'perguntar o que estão achando' : 'ninguém esperando'),
-      kpi('Sem responsável', semResp, semResp ? 'alerta' : '', semResp ? 'triangle-alert' : null, semResp ? 'falta anotar quem recebeu' : 'todos com alguém'),
+      kpi('Aguardando integração', espera, semResp ? 'alerta' : '', semResp ? 'triangle-alert' : null, semResp ? semResp + ' sem quem recebeu anotado' : espera ? 'escolher como ficou' : 'ninguém esperando'),
+      kpi('Não vão ficar', foram, '', null, foram ? pct(foram, total) + '% dos encaminhados' : 'ninguém até agora'),
     ]);
     if (!total) {
       m.replaceChildren(kpis, h('div', { class: 'vazio' }, [
         icone('chart-column'),
-        h('h2', { text: todos.length ? 'Ninguém encaminhado nesse período' : 'Ninguém neste departamento ainda' }),
-        h('p', { text: todos.length ? 'Escolha outro período para ver os números.' : 'Quando o DIM encaminhar alguém, os números aparecem aqui.' }),
+        h('h2', { text: todos.length ? 'Ninguém com esses filtros' : 'Ninguém neste departamento ainda' }),
+        h('p', { text: todos.length ? 'Mude o período ou a decisão para ver os números.' : 'Quando o DIM encaminhar alguém, os números aparecem aqui.' }),
         todos.length ? h('button', { type: 'button', class: 'btn-sec', 'data-acao': 'limpar-painel', text: 'Limpar filtros' }) : null,
       ]));
       return;
     }
-    const passos = [['Encaminhados ao departamento', total], ['Com responsável anotado', total - semResp], ['Integrados', integ]];
+    const passos = [['Encaminhados ao departamento', total], ['Com quem recebeu anotado', total - semResp], ['Integrados', integ]];
     const cPassos = card('Integração', 'Até onde cada pessoa chegou', barras(passos.map(x => ({
       rot: x[0], n: x[1], dica: x[0] + ': ' + plural(x[1], 'pessoa', 'pessoas') + ' · ' + pct(x[1], total) + '%',
     })), total), {
@@ -1678,7 +1799,8 @@
       tabela: tabela(['Etapa', 'Pessoas', '% dos encaminhados'], passos.map(x => [x[0], fmt(x[1]), pct(x[1], total) + '%'])),
     });
     const tempo = cardTempo(F, per, chegada, 'Encaminhados', 'pessoa', 'pessoas', 'Quem não tem data não entra aqui.');
-    const tipo = cardTipo(F, true);
+    const tipo = dec ? null : cardTipo(F);
+    const membros = cardMembros(F, false);
     // quem recebeu: o nome é escrito à mão, então maiúscula, acento e espaço não separam a mesma pessoa
     const grupos = new Map();
     F.filter(p => p.resp).forEach(p => {
@@ -1695,15 +1817,15 @@
       id: 'c-receb',
       tabela: receb.length ? tabela(['Responsável', 'Pessoas', 'Integradas'], receb.map(x => [x.rot, fmt(x.n), fmt(x.integ)])) : null,
     });
-    m.replaceChildren(kpis, h('div', { class: 'cards' }, [cPassos, tempo.card, tipo.card, cReceb]));
+    m.replaceChildren(kpis, h('div', { class: 'cards' }, [tipo && tipo.card, cPassos, tempo.card, membros.card, cReceb]));
     relatorio = {
-      nome: dep, per: per, total: total, pessoas: F.slice().sort(porChegada),
+      nome: dep + (dec ? ', ' + DECISAO_CURTA[dec] : ''), per: per, total: total, pessoas: F.slice().sort(porChegada),
       tabelas: [
         { tit: 'Resumo', cab: ['Indicador', 'Pessoas', '% dos encaminhados'], linhas: [
           ['Encaminhados ao departamento', total, { pct: 1 }], ['Integrados', integ, { pct: integ / total }],
-          ['Para conferir a integração', conferir, { pct: conferir / total }], ['Sem responsável', semResp, { pct: semResp / total }],
+          ['Aguardando integração', espera, { pct: espera / total }], ['Não vão ficar', foram, { pct: foram / total }], ['Sem quem recebeu anotado', semResp, { pct: semResp / total }],
         ] },
-        tempo.tabela, tipo.tabela,
+        tempo.tabela, tipo && tipo.tabela, membros.tabela,
         receb.length ? { tit: 'Quem recebeu', cab: ['Responsável', 'Pessoas', 'Integradas'], linhas: receb.map(x => [x.rot, x.n, x.integ]) } : null,
       ].filter(Boolean),
     };
@@ -1722,12 +1844,12 @@
   // as pessoas de um departamento, uma por linha; comDep: com a coluna do nome do departamento
   function tabelaDep(pessoas, comDep) {
     const cab = [['Nome', 30], ['WhatsApp', 18], ['Decisão', 18], ['Data da decisão', 13], ['Chegou ao departamento', 16], comDep ? ['Departamento', 22] : null,
-      ['Quem recebeu', 24], ['Situação', 26], ['O que está achando', 40], ['Observações', 44], ['Lista', 26]].filter(Boolean);
+      ['Quem recebeu', 24], ['Batizado', 11], ['Membro da AD Brás', 13], ['Situação', 26], ['Por quê', 40], ['Observações', 44], ['Lista', 26]].filter(Boolean);
     return {
       larguras: cab.map(c => c[1]), cab: cab.map(c => cel(c[0], 'cab')),
       linhas: pessoas.map(p => [
         cel(p.nome, 'longo'), cel(p.whats), cel(DECISAO_CURTA[p.decisao] || p.decisao), celData(p.quando), celData(p.deptoEm), comDep ? cel(p.depto) : null,
-        cel(p.resp, 'longo'), cel(situacaoDep(p)), cel(p.opiniao, 'longo'), cel(p.obs, 'longo'), cel(p.origem, 'longo'),
+        cel(p.resp, 'longo'), cel(p.batizado), cel(p.membro), cel(situacaoDep(p)), cel(p.opiniao, 'longo'), cel(p.obs, 'longo'), cel(p.origem, 'longo'),
       ].filter(Boolean)),
     };
   }
@@ -1755,14 +1877,14 @@
   // aba Departamentos (admin): uma página por departamento, com as pessoas dele, e um resumo na primeira
   function folhasDeps(enc) {
     const grupos = nomesDeps(enc).map(dep => ({ dep, gente: enc.filter(p => p.depto === dep).sort(porChegada) }));
-    const conta = g => [g.length, g.filter(integrada).length, g.filter(p => p.resp && !p.opiniao).length, g.filter(p => !p.resp).length];
+    const conta = g => [g.length, g.filter(integrada).length, g.filter(aguarda).length, g.filter(p => p.integrado === 'Não').length, g.filter(p => !p.resp).length];
     const resumo = {
-      nome: 'Resumo', larguras: [38, 14, 14, 16, 18],
+      nome: 'Resumo', larguras: [38, 14, 14, 22, 14, 18],
       linhas: [
         [cel('DIM · Departamentos', 'titulo')],
         [cel('Todas as pessoas encaminhadas, uma página por departamento', 'sub')],
         [exportadoEm()], [],
-        ['Departamento', 'Encaminhados', 'Integrados', 'Para conferir', 'Sem responsável'].map((c, i) => cel(c, i ? 'cabnum' : 'cab')),
+        ['Departamento', 'Encaminhados', 'Integrados', 'Aguardando integração', 'Não vão ficar', 'Sem quem recebeu'].map((c, i) => cel(c, i ? 'cabnum' : 'cab')),
       ].concat(grupos.map(g => [cel(g.dep)].concat(conta(g.gente).map(n => cel(n)))), [[cel('Total')].concat(conta(enc).map(n => cel(n)))]),
     };
     return [resumo].concat(grupos.map(g => {
@@ -1809,14 +1931,14 @@
   // as mesmas pessoas em lista, uma por linha, com todas as respostas e filtro em cada coluna
   function folhaPessoas(gente) {
     const cab = [['Nome', 30], ['WhatsApp', 18], ['Decisão', 17], ['Data da decisão', 13], ['Etapa', 27], ['Boas-vindas', 13], ['Respondeu', 12], ['Vai ficar', 10],
-      ['Departamento', 22], ['Quem recebeu', 24], ['O que está achando', 40], ['Por que não vai ficar', 34], ['Onde mora', 24], ['Para qual igreja vai', 26], ['Observações', 44], ['Lista', 26]];
+      ['Batizado', 11], ['Precisa do discipulado', 14], ['Membro da AD Brás', 13], ['Departamento', 22], ['Quem recebeu', 24], ['Integração', 22], ['Por quê (integração)', 40], ['Por que não vai ficar', 34], ['Onde mora', 24], ['Para qual igreja vai', 26], ['Observações', 44], ['Lista', 26]];
     return {
       nome: 'Lista completa', larguras: cab.map(c => c[1]), congelar: 1, filtro: true,
       linhas: [cab.map(c => cel(c[0], 'cab'))].concat(gente.map(p => {
         const fica = p.fica === 'Sim';
         const nao = p.fica === 'Não';
         return [cel(p.nome, 'longo'), cel(p.whats), cel(DECISAO_CURTA[p.decisao] || p.decisao), celData(p.quando), cel(nomeEtapa(etapa(p)), 'longo'),
-          cel(p.boas), cel(p.resposta), cel(p.fica), cel(fica ? p.depto : ''), cel(fica ? p.resp : '', 'longo'), cel(fica ? p.opiniao : '', 'longo'),
+          cel(p.boas), cel(p.resposta), cel(p.fica), cel(fica ? p.batizado : ''), cel(fica && p.decisao === RECONCILIOU ? p.discipulado : ''), cel(fica ? p.membro : ''), cel(fica ? p.depto : ''), cel(fica ? p.resp : '', 'longo'), cel(fica && p.depto ? situacaoDep(p) : ''), cel(fica ? p.opiniao : '', 'longo'),
           cel(nao ? p.motivo : '', 'longo'), cel(nao ? p.mora : '', 'longo'), cel(nao ? p.igreja : '', 'longo'), cel(p.obs, 'longo'), cel(p.origem, 'longo')];
       })),
     };
@@ -1870,19 +1992,19 @@
     const P = S.painel;
     relatorio = null;
     $('f-exportar').hidden = !total;
-    const filtrando = P.periodo !== 'tudo' || !!P.pessoa || !!P.dep;
+    const filtrando = P.periodo !== 'tudo' || !!P.pessoa || !!P.dec || !!P.dep;
     resumoPainel((filtrando ? 'Com os filtros: ' + plural(total, 'pessoa', 'pessoas') + ' de ' + fmt(S.pessoas.length)
         : plural(total, 'pessoa', 'pessoas') + ' no sistema'));
 
-    const noDep = F.filter(p => etapa(p) === 'dep').length;
+    const noDep = F.filter(p => encaminhada(p) && p.fica === 'Sim' && p.resp).length;
     const andamento = F.filter(p => !concluida(p)).length;
-    const livres = F.filter(p => !concluida(p) && !p.atendente).length;
+    const livres = F.filter(semAtendente).length;
     const paradas = F.filter(atrasado).length;
     const kpis = h('div', { class: 'kpis' + (ATENDIMENTO ? '' : ' kpis-4') }, [
       kpi('Pessoas', total, 'heroi', null, per.txt),
       kpi('Chegaram ao departamento', noDep, '', null, total ? pct(noDep, total) + '% das pessoas' : 'ninguém ainda'),
       kpi('Em andamento', andamento, '', null, 'jornada ainda aberta'),
-      !ATENDIMENTO ? null : kpi('Sem atendente', livres, livres ? 'alerta' : '', livres ? 'triangle-alert' : null, livres ? 'precisam de alguém da equipe' : 'todas com alguém'),
+      !ATENDIMENTO ? null : kpi('Sem atendente', livres, livres ? 'alerta' : '', livres ? 'triangle-alert' : null, livres ? (livres === 1 ? 'precisa' : 'precisam') + ' de alguém da equipe' : 'todas com alguém'),
       kpi('Paradas há 30 dias ou mais', paradas, paradas ? 'alerta' : '', paradas ? 'clock' : null, paradas ? 'jornada sem terminar' : 'nenhuma parada'),
     ]);
     const m = $('metricas');
@@ -1890,7 +2012,7 @@
       m.replaceChildren(kpis, h('div', { class: 'vazio' }, [
         icone('chart-column'),
         h('h2', { text: S.pessoas.length ? 'Nada com esses filtros' : 'Ainda não há ninguém' }),
-        h('p', { text: S.pessoas.length ? ATENDIMENTO ? 'Mude o período, a pessoa ou o departamento.' : 'Mude o período ou o departamento.' : 'Quando alguém preencher a página, os números aparecem aqui.' }),
+        h('p', { text: S.pessoas.length ? ATENDIMENTO ? 'Mude o período, a pessoa, a decisão ou o departamento.' : 'Mude o período, a decisão ou o departamento.' : 'Quando alguém preencher a página, os números aparecem aqui.' }),
         S.pessoas.length ? h('button', { type: 'button', class: 'btn-sec', 'data-acao': 'limpar-painel', text: 'Limpar filtros' }) : null,
       ]));
       return;
@@ -1903,20 +2025,21 @@
       ['Responderam', F.filter(p => p.resposta === 'Sim').length],
       ['Vão ficar na AD Brás', F.filter(p => p.fica === 'Sim').length],
       ['Chegaram ao departamento', noDep],
-      ['Integrados', F.filter(p => etapa(p) === 'dep' && p.opiniao).length],
+      ['Integrados', F.filter(integrada).length],
     ];
-    const naoFicam = F.filter(p => p.fica === 'Não').length;
+    const naoFicam = F.filter(saiu).length;
     const cJornada = card('Jornada', 'Quantas pessoas passaram por cada etapa', barras(passos.map(x => ({
       rot: x[0], n: x[1], dica: x[0] + ': ' + plural(x[1], 'pessoa', 'pessoas') + ' · ' + pct(x[1], total) + '% das pessoas',
     })), total), {
       id: 'c-jornada',
-      nota: naoFicam ? (naoFicam === 1 ? '1 pessoa disse que não vai ficar na AD Brás.' : fmt(naoFicam) + ' pessoas disseram que não vão ficar na AD Brás.') : '',
+      nota: naoFicam ? (naoFicam === 1 ? '1 pessoa não vai ficar.' : fmt(naoFicam) + ' pessoas não vão ficar.') : '',
       tabela: tabela(['Etapa', 'Pessoas', '% do total'], passos.map(x => [x[0], fmt(x[1]), pct(x[1], total) + '%'])),
     });
 
-    // 2. ao longo do tempo e 3. tipo de decisão
+    // 2. ao longo do tempo, 3. decisões (com o filtro numa só, o número já está no topo) e membros
     const tempo = cardTempo(F, per, p => p.quando, 'Pessoas', 'pessoa', 'pessoas', 'Quem não tem data não entra aqui.');
-    const tipo = cardTipo(F, false);
+    const tipo = P.dec ? null : cardTipo(F);
+    const membros = cardMembros(F, true);
 
     // 4. por departamento
     const porDep = depsPainel().map(d => {
@@ -1946,7 +2069,7 @@
     else if (P.pessoa) nomes = [P.pessoa];
     const gente = nomes.map(n => contas(n, F.filter(p => p.atendente === n), false))
       .sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, 'pt-BR'));
-    if (!P.pessoa || P.pessoa === NINGUEM) gente.push(contas('Sem atendente', F.filter(p => !p.atendente), true));
+    if (!P.pessoa || P.pessoa === NINGUEM) gente.push(contas('Sem atendente', F.filter(semAtendente), true));
     const tabEquipe = tabela(['Pessoa', 'Atendendo', 'Concluídas', 'Paradas', 'Total'], gente.map(x => [
       h('span', { class: 'tab-pessoa' }, [avatar(x), h('span', { text: x.nome })]),
       fmt(x.atendendo), fmt(x.concluidas),
@@ -1967,17 +2090,17 @@
       gente.length ? h('div', null, [tabEquipe, listaEquipe]) : vazioCard('Ninguém da equipe ainda.'),
       { id: 'c-equipe', largo: true });
 
-    m.replaceChildren(kpis, h('div', { class: 'cards' }, [cJornada, tempo.card, tipo.card, cDep, ATENDIMENTO ? cEquipe : null]));
+    m.replaceChildren(kpis, h('div', { class: 'cards' }, [tipo && tipo.card, cJornada, tempo.card, membros.card, cDep, ATENDIMENTO ? cEquipe : null]));
     // vão para a planilha os números da tela e, para o admin (o único que vê este painel), as pessoas que eles contam
     relatorio = {
-      nome: P.dep === SEM_DEP ? 'Sem departamento ainda' : 'Geral', per: per, total: total, pessoas: null, gente: S.admin ? F.slice().sort(porData) : null,
+      nome: [P.dep === SEM_DEP ? 'Sem departamento ainda' : '', P.dec ? DECISAO_CURTA[P.dec] : ''].filter(Boolean).join(', ') || 'Geral', per: per, total: total, pessoas: null, gente: S.admin ? F.slice().sort(porData) : null,
       tabelas: [
         { tit: 'Resumo', cab: ['Indicador', 'Pessoas', '% do total'], linhas: [
           ['Pessoas registradas', total, { pct: 1 }], ['Chegaram ao departamento', noDep, { pct: noDep / total }],
           ['Em andamento', andamento, { pct: andamento / total }], ['Paradas há 30 dias ou mais', paradas, { pct: paradas / total }],
         ] },
-        { tit: 'Jornada', cab: ['Etapa', 'Pessoas', '% do total'], linhas: passos.map(x => [x[0], x[1], { pct: x[1] / total }]).concat([['Não vão ficar na AD Brás', naoFicam, { pct: naoFicam / total }]]) },
-        tempo.tabela, tipo.tabela,
+        { tit: 'Jornada', cab: ['Etapa', 'Pessoas', '% do total'], linhas: passos.map(x => [x[0], x[1], { pct: x[1] / total }]).concat([['Não vão ficar', naoFicam, { pct: naoFicam / total }]]) },
+        tempo.tabela, tipo && tipo.tabela, membros.tabela,
         comGente.length ? { tit: 'Por departamento', cab: ['Departamento', 'Pessoas', 'Sem quem recebeu'], linhas: comGente.map(x => [x.rot, x.n, x.sem]) } : null,
       ].filter(Boolean),
     };
@@ -2011,6 +2134,7 @@
       renderPainel();
     });
     $('f-pessoa').addEventListener('change', e => { P().pessoa = e.target.value; renderPainel(); });
+    $('f-dec').addEventListener('change', e => { P().dec = e.target.value; renderPainel(); });
     $('f-dep').addEventListener('change', e => { P().dep = e.target.value; renderPainel(); });
     $('f-de').addEventListener('change', e => { P().de = lerDataCampo(e.target.value) ? e.target.value : ''; renderPainel(); });
     $('f-ate').addEventListener('change', e => { P().ate = lerDataCampo(e.target.value) ? e.target.value : ''; renderPainel(); });
@@ -2160,8 +2284,15 @@
       filhos.push(h('p', { class: 'eq-aviso' }, [icone('triangle-alert'), h('span', { text: (sem.length === 1 ? sem[0].nome + ' está sem acesso escolhido e ainda não vê ninguém.'
         : fmt(sem.length) + ' pessoas estão sem acesso escolhido e ainda não veem ninguém.') + ' Toque no nome e escolha o acesso.' })]));
     }
-    const lista = h('ul', { class: 'g eq-lista', 'aria-labelledby': 'eq-tit' });
-    E.membros.forEach(m => {
+    // uma seção para cada tipo de acesso; quem ainda não tem acesso escolhido vem antes, porque pede uma decisão
+    const ordemDep = m => { const i = S.deps.indexOf(m.depto); return i < 0 ? 99 : i; };
+    const secoes = [
+      ['sem', 'Falta escolher o acesso', sem],
+      ['adm', 'ADM', E.membros.filter(m => m.admin)],
+      ['atende', 'Atendimento', E.membros.filter(m => !m.admin && m.depto === ATENDE)],
+      ['deps', 'Departamentos', E.membros.filter(m => !m.admin && m.depto && m.depto !== ATENDE).sort((a, b) => ordemDep(a) - ordemDep(b) || a.nome.localeCompare(b.nome, 'pt-BR'))],
+    ].filter(s => s[2].length);
+    const linha = m => {
       const eu = m.usuario === S.usuario;
       const aberto = S.eqAberto === m.usuario;
       const li = h('li', { class: 'eq-item' });
@@ -2172,19 +2303,20 @@
         h('span', { class: 'av' + (eu ? ' av-eu' : ''), 'aria-hidden': 'true', text: iniciais(m.nome) }),
         h('span', { class: 'l-txt' }, [
           h('span', { class: 'l-nome', text: m.nome }),
-          h('span', { class: 'l-sub' }, [m.usuario + ' · ', h('span', { class: 'eq-st eq-st-' + m.acesso, text: TXT_ACESSO[m.acesso] })]),
-          m.admin ? null : h('span', { class: 'eq-dep' + (m.depto ? '' : ' sem') }, [icone(m.depto === ATENDE ? 'users' : m.depto ? 'building-2' : 'triangle-alert'), h('span', { text: m.depto || 'Falta escolher o acesso' })]),
+          h('span', { class: 'l-sub' }, [m.usuario, h('span', { class: 'eq-ponto', text: ' · ' }), h('span', { class: 'eq-st eq-st-' + m.acesso, text: TXT_ACESSO[m.acesso] })]),
+          // o tipo de acesso é o título da seção; aqui só o departamento, quando o nome da conta já não diz qual é
+          !m.admin && m.depto && m.depto !== ATENDE && m.depto !== m.nome ? h('span', { class: 'eq-dep' }, [icone('building-2'), h('span', { text: m.depto })]) : null,
         ]),
-        h('span', { class: 'eq-tags' }, [
-          eu ? h('span', { class: 'tag tag-origem', text: 'Você' }) : null,
-          m.admin ? h('span', { class: 'tag tag-admin', text: 'Admin' }) : null,
-        ]),
+        h('span', { class: 'eq-tags' }, eu ? h('span', { class: 'tag tag-origem', text: 'Você' }) : null),
         icone('chevron-right', 'chev'),
       ]));
       if (aberto) li.append(acoesDe(m, eu));
-      lista.append(li);
-    });
-    filhos.push(lista);
+      return li;
+    };
+    secoes.forEach(([k, tit, gente]) => filhos.push(h('section', { class: 'eq-secao', 'aria-labelledby': 'eq-sec-' + k }, [
+      h('h3', { class: 'eq-sec' + (k === 'sem' ? ' sem' : ''), id: 'eq-sec-' + k }, [h('span', { text: tit }), h('span', { class: 'kcab-n', text: String(gente.length), 'aria-label': plural(gente.length, 'pessoa', 'pessoas') })]),
+      h('ul', { class: 'g eq-lista', 'aria-labelledby': 'eq-sec-' + k }, gente.map(linha)),
+    ])));
     filhos.push(h('p', { class: 'card-nota', text: 'Alguém esqueceu a senha? Toque na pessoa e escolha "Dar uma senha provisória nova". A senha antiga para de valer na hora e, no próximo acesso, a pessoa cria a dela.' }));
     return h('section', { class: 'card', 'aria-labelledby': 'eq-tit' }, filhos);
   }
@@ -2845,7 +2977,7 @@
     $('senha-sair').addEventListener('click', sair);
 
     // abas (embaixo no celular, ao lado no computador)
-    const todas = [$('aba-pessoas'), $('aba-deps'), $('aba-painel')];
+    const todas = ABAS.map(a => $('aba-' + a));
     todas.forEach(b => {
       b.addEventListener('click', () => {
         if (S.aberta) pedirFechar();
@@ -2930,7 +3062,7 @@
       if (acao === 'editar') { editarDados(p); return; }
       if (acao === 'apagar') { if (S.admin) apagarFicha(p); return; }
       if (acao === 'whats') {
-        if (S.geral && p.boas !== 'Sim') {
+        if (S.geral && p.boas !== 'Sim' && !soVer(p)) {
           const id = p.id;
           setTimeout(() => aviso('Mandou as boas-vindas?', 'Marcar enviada', () => {
             const q = achar(id);
@@ -2957,9 +3089,15 @@
       if (alvo.dataset.campo) {
         const c = alvo.dataset.campo;
         const v = alvo.dataset.valor;
+        // o porquê já digitado vai junto com a escolha
+        const campoPq = c === 'integrado' ? ficha.querySelector('.proximo [data-texto="opiniao"]') : null;
+        const pq = campoPq ? textoLimpo(campoPq) : p.opiniao;
         responder(p, c, p[c] === v ? '' : v); // tocar de novo na escolha desmarca
+        if (pq && pq !== p.opiniao) salvar(p, 'opiniao', pq);
       }
     });
+    // tocar em Integrado ou Não vai ficar não tira o foco do porquê: senão, o texto salvaria sozinho e o toque se perderia
+    ficha.addEventListener('mousedown', e => { if (e.target.closest('.proximo [data-campo="integrado"]')) e.preventDefault(); });
     ficha.addEventListener('change', e => {
       const t = e.target;
       const p = achar(S.aberta);
