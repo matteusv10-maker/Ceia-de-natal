@@ -271,6 +271,7 @@ body::before{
   .deptos-lista .opt{padding:0 34px}
   .deptos-lista .ok{right:12px}
   .deptos-lista .opt:nth-child(2)::before{display:none}
+  .deptos-lista .opt:last-child:nth-child(odd){grid-column:1/-1}  /* lista ímpar: a última ocupa a linha toda */
 }
 
 /* Computador: a página inteira cabe na altura da tela, sem rolar */
@@ -362,6 +363,7 @@ body::before{
             <div class="deptos-lista">
               <label class="opt"><input class="sr" type="radio" name="departamento" value="Adolescentes"><span class="txt">Adolescentes</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
               <label class="opt"><input class="sr" type="radio" name="departamento" value="Jovens"><span class="txt">Jovens</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
+              <label class="opt"><input class="sr" type="radio" name="departamento" value="Casais"><span class="txt">Casais</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
               <label class="opt"><input class="sr" type="radio" name="departamento" value="Irmãs"><span class="txt">Irmãs</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
               <label class="opt"><input class="sr" type="radio" name="departamento" value="Varões"><span class="txt">Varões</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
               <label class="opt"><input class="sr" type="radio" name="departamento" value="Coral"><span class="txt">Coral</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>

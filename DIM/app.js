@@ -912,6 +912,9 @@
           'data-campo': 'depto', 'data-valor': d, 'data-foco': onde + '-dep-' + i,
         }, nota ? [h('span', { text: nome }), h('small', { text: nota })] : nome));
       });
+      // quantidade ímpar em duas colunas: o último ocupa a linha toda, sem deixar um buraco ao lado
+      const comuns = g.querySelectorAll('.dep-op:not(.dep-largo)');
+      if (comuns.length % 2) comuns[comuns.length - 1].classList.add('dep-fim');
       // valor escrito direto na planilha, fora da lista: aparece, mas não se escolhe por aqui
       if (p.depto && S.deps.indexOf(p.depto) < 0) g.append(h('span', { class: 'dep-op fora', 'aria-pressed': 'true', text: p.depto }));
       return g;

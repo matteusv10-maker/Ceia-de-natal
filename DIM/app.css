@@ -58,7 +58,7 @@ body[data-tela="app"]{
   color-scheme:light;
   --bg:#edf3ff;
   --caixa:#fff; --caixa-2:#fff; --cartao:#fff; --cartao-2:#f5f8ff; --ficha-1:#fff; --ficha-2:#f1f5ff;
-  --txt:#101c4c; --txt-2:#3f4d7b; --txt-3:#525f8b;
+  --titulo:#050b2c; --txt:#0c1740; --txt-2:#333f6a; --txt-3:#46527d;
   --linha:rgba(38,66,160,.14);
   --vidro:linear-gradient(180deg,rgba(255,255,255,.96),rgba(255,255,255,.8));
   --vidro-forte:linear-gradient(180deg,#fff,#f7faff);
@@ -587,6 +587,7 @@ body.travado{overflow:hidden}
 .op-nao[aria-pressed="true"]{border-color:rgba(var(--luz),.34);background:rgba(var(--luz),.18);color:var(--forte)}
 .dep-op.fora{display:grid;place-items:center;border-style:dashed;cursor:default}
 /* na largura toda, com uma linha de explicação: o departamento recomendado e "Membro AD Brás" */
+.dep-fim{grid-column:1/-1}
 .dep-largo{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center}
 .dep-largo small{font-size:var(--fs-nota);font-weight:400;line-height:1.3;color:var(--txt-2);text-wrap:balance}
 .dep-rec{border-color:var(--accent-borda);background:var(--accent-tint)}
@@ -1087,7 +1088,7 @@ html .av-perfil{color:#fff;background:var(--cta)}
 /* colunas do quadro: vidro claro sobre o fundo, com o aro de luz */
 html .kcol{box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
 @supports (background:color-mix(in srgb,red 10%,blue)){
-  html .kcol{background:linear-gradient(180deg,color-mix(in srgb,var(--kc) 10%,rgba(var(--col),var(--col-1))) 0,color-mix(in srgb,var(--kc) 3%,rgba(var(--col),var(--col-2))) 160px,rgba(var(--col),var(--col-2)) 100%)}
+  html .kcol{background:linear-gradient(180deg,color-mix(in srgb,var(--kc) var(--kc-topo,10%),rgba(var(--col),var(--col-1))) 0,color-mix(in srgb,var(--kc) 3%,rgba(var(--col),var(--col-2))) 160px,rgba(var(--col),var(--col-2)) 100%)}
 }
 @media (min-width:1024px){
   /* a ficha em pop-up também é vidro: o quadro aparece desfocado e refratado atrás dela */
@@ -1222,3 +1223,15 @@ html body[data-tela="app"] .proximo{box-shadow:0 6px 22px rgba(50,80,200,.09)}
   html body[data-tela="app"] .abas{background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,0) 55%),linear-gradient(180deg,rgba(32,53,140,.97),rgba(18,32,98,.97));
     box-shadow:inset 0 1px 1px rgba(255,255,255,.28),0 10px 28px rgba(26,44,122,.3)}
 }
+
+/* títulos na área clara: azul quase preto e negrito, com o nome da coluna um pouco maior e a faixa de cor mais forte atrás dele */
+body[data-tela="app"]{--kc-topo:20%}
+body[data-tela="app"] :is(.titulo,.sec,.kcab,.kc-nome,.knav-nome,.kint-rot,.card-tit,.card-sec,.l-nome,.pessoa-cab h2,.ficha-barra-nome,.proximo-q,.proximo.feito b,.dlg-tit,.perfil-n,.kpi-v,.dado-v){color:var(--titulo);font-weight:700}
+body[data-tela="app"] :is(.eq-sec,.proximo-pq){font-weight:700}
+body[data-tela="app"] :is(.eq-sec:not(.sem),.proximo-pq:not(.falta)){color:var(--titulo)}
+/* rótulos: nome do grupo na ficha, dos números do painel e das colunas das tabelas */
+body[data-tela="app"] :is(.g-rot,.kpi-rot,.dado-rot,.lista-cab,.tab thead th,.perfil-dado dt){color:var(--txt);font-weight:700}
+body[data-tela="app"] .kpi.alerta .kpi-rot{color:var(--warn)}
+body[data-tela="app"] .p-txt{color:var(--titulo);font-weight:600}
+body[data-tela="app"] .g-recebeu .p-val{color:var(--titulo);font-weight:700}
+@media (min-width:900px){body[data-tela="app"] .kcab{font-size:.875rem;letter-spacing:-.014em}}
