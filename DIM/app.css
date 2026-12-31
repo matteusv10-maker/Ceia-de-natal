@@ -1235,3 +1235,12 @@ body[data-tela="app"] .kpi.alerta .kpi-rot{color:var(--warn)}
 body[data-tela="app"] .p-txt{color:var(--titulo);font-weight:600}
 body[data-tela="app"] .g-recebeu .p-val{color:var(--titulo);font-weight:700}
 @media (min-width:900px){body[data-tela="app"] .kcab{font-size:.875rem;letter-spacing:-.014em}}
+
+/* tela bem estreita: na equipe, a etiqueta "Você" vai para baixo do nome, sem encostar no usuário */
+@media (max-width:359.98px){
+  .eq-btn{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:14px;row-gap:0}
+  .eq-btn .av,.eq-btn .chev{grid-row:1 / span 2}
+  .eq-btn .chev{grid-column:3}
+  .eq-btn .l-txt{grid-column:2;grid-row:1}
+  .eq-btn .eq-tags{grid-column:2;grid-row:2;justify-self:start;margin-top:6px}
+}

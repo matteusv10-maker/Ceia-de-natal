@@ -2371,7 +2371,7 @@
     }
     if (m.mestre) { // o admin mestre: os outros só dão uma senha provisória nova (se ele esquecer a dele)
       box.append(b('key-round', m.acesso === 'sem' ? 'Criar senha provisória' : 'Dar uma senha provisória nova', 'senha'));
-      box.append(h('p', { class: 'eq-nota', text: 'Esta é a conta do admin principal. O resto dela, só o próprio bispo muda.' }));
+      box.append(h('p', { class: 'eq-nota', text: 'Esta é a conta do admin principal. O resto dela só muda por quem usa esta conta.' }));
       return box;
     }
     box.append(...[
