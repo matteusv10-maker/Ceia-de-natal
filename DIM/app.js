@@ -21,7 +21,7 @@
   const [ACEITOU, RECONCILIOU, QUER_SER, VISITA] = ['Aceitei a Jesus', 'Me reconciliei', 'Quero ser membro', 'Sou visitante'];
   const DECISOES = [ACEITOU, RECONCILIOU, QUER_SER, VISITA];
   const DECISAO_CURTA = { 'Aceitei a Jesus': 'Aceitou Jesus', 'Me reconciliei': 'Reconciliou', 'Quero ser membro': 'Quer ser membro', 'Sou visitante': 'Visitante' };
-  const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'batizado', 'membro', 'discipulado', 'depto', 'resp', 'integrado', 'opiniao', 'motivo', 'mora', 'igreja', 'atendente', 'atualizado', 'nasc', 'obs', 'editado', 'vem'];
+  const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'batizado', 'membro', 'discipulado', 'depto', 'resp', 'integrado', 'opiniao', 'motivo', 'mora', 'igreja', 'atendente', 'atualizado', 'nasc', 'obs', 'editado', 'vem', 'genero'];
   const OBS_MAX = 1000;
   const NINGUEM = '\u0000ninguem';
   const SEM_DEP = '\u0000sem';
@@ -75,7 +75,7 @@
     { k: 'nao', nome: 'Não vão ficar', enche: -1 },
   ];
   const PASSOS = [
-    { k: 'boas', curto: 'Boas-vindas enviadas', q: 'O DIM já enviou a mensagem de boas-vindas?', tipo: 'simnao' },
+    { k: 'boas', curto: 'Boas-vindas enviadas', q: 'A mensagem de boas-vindas foi enviada?', tipo: 'simnao' },
     { k: 'resposta', curto: 'Obteve resposta', q: 'A pessoa respondeu a mensagem ou atendeu a ligação?', tipo: 'simnao' },
     { k: 'fica', curto: 'Ficará na AD Brás', q: 'A pessoa vai ficar na AD Brás?', tipo: 'simnao' },
     { k: 'batizado', curto: 'Já é batizada', q: 'A pessoa já é batizada?', tipo: 'simnao', se: p => p.fica === 'Sim' },
@@ -102,7 +102,7 @@
     modo: 'numeros', eq: null, eqErro: '', eqCarregando: false, eqAberto: '', eqNovo: false, eqNome: '',
     eqAdminNovo: false, eqDepNovo: '', eqEnviando: false, acessoNovo: null,
     aba: 'pessoas', filtro: 'todos', tag: '', busca: '', painel: Object.assign({}, PAINEL_PADRAO),
-    aberta: '', editando: '', carregando: false, pendentes: 0, salvando: {},
+    aberta: '', editando: '', esperando: [], carregando: false, pendentes: 0, salvando: {},
     fila: Promise.resolve(), recarregarDepois: false, rolagem: {}, integrados: {},
   };
   const $ = id => document.getElementById(id);
@@ -352,6 +352,10 @@
   const atrasado = p => !!p.quando && diasDesde(p.quando) >= 30 && !concluida(p);
   const porData = (a, b) => (a.quando || 0) - (b.quando || 0) || a.nome.localeCompare(b.nome, 'pt-BR');
   const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
+  // em todo quadro, a tag de maior relevância vem primeiro: aceitou a Jesus, reconciliou, quer ser membro e visitante (a ordem
+  // de DECISOES; outra decisão fica no fim). Entre quem marcou o mesmo, vale a ordem do próprio quadro
+  const relevancia = p => { const i = DECISOES.indexOf(p.decisao); return i < 0 ? DECISOES.length : i; };
+  const porTag = depois => (a, b) => relevancia(a) - relevancia(b) || depois(a, b);
   const nomeEtapa = k => ETAPAS.find(e => e.k === k).nome;
 
   // o departamento para onde a pessoa foi encaminhada (null enquanto ninguém escolheu)
@@ -851,7 +855,7 @@
     vazio.hidden = true;
     const quadro = h('div', { class: 'quadro' });
     ETAPAS.forEach(et => {
-      const doGrupo = lista.filter(p => etapa(p) === et.k).sort(porData);
+      const doGrupo = lista.filter(p => etapa(p) === et.k).sort(porTag(porData));
       const pronto = p => et.k === 'dep' && integrada(p) && (concluida(p) || soVer(p));
       const cartoes = doGrupo.map(p => pronto(p) ? cartao(p, 'Integrado', 'feito', tagDepto(p)) : cartao(p, proximoTexto(p), '', tagDepto(p)));
       quadro.append(coluna(et.k, et.nome, iconeEtapa(et.k), cartoes,
@@ -869,10 +873,10 @@
     if (!S.pessoas.some(daCasa)) { vazio('users', 'Ninguém por aqui ainda', 'Quando o DIM encaminhar alguém para este departamento, a pessoa aparece aqui.'); return; }
     const lista = visiveis().filter(daCasa);
     if (!lista.length) { vazio('search', 'Ninguém encontrado', 'Nenhum nome ou telefone com “' + S.busca.trim() + '”.', 'Limpar a busca', 'limpar-filtros'); return; }
-    // primeiro quem ainda está sem quem recebeu; depois, quem chegou há mais tempo
+    // na mesma tag: primeiro quem ainda está sem quem recebeu; depois, quem chegou há mais tempo
     const antes = (a, b) => (a.resp ? 1 : 0) - (b.resp ? 1 : 0) || (chegada(a) || 0) - (chegada(b) || 0) || porNome(a, b);
     const quadro = h('div', { class: 'quadro quadro-meu' });
-    const parte = (k, nome, ic, quem, vazia) => quadro.append(coluna(k, nome, icone(ic, 'kcab-ic'), lista.filter(quem).sort(antes)
+    const parte = (k, nome, ic, quem, vazia) => quadro.append(coluna(k, nome, icone(ic, 'kcab-ic'), lista.filter(quem).sort(porTag(antes))
       .map(p => (p.integrado && !p.opiniao ? cartao(p, 'Falta escrever o porquê', 'falta', tagRecebeu(p)) : cartao(p, textoChegada(p), '', tagRecebeu(p)))), vazia));
     parte('m-aguardando', 'Aguardando integração', 'circle-dashed', aguarda, 'Ninguém aguardando agora');
     parte('m-integrado', 'Integrados', 'circle-check', integrada, 'Ninguém integrado ainda');
@@ -900,7 +904,7 @@
     // uma coluna por departamento, na ordem da lista; vazia mostra que ainda não chegou ninguém
     const quadro = h('div', { class: 'quadro quadro-deps' });
     nomes.forEach((dep, i) => {
-      const doDep = enc.filter(p => p.depto === dep).sort(porNome);
+      const doDep = enc.filter(p => p.depto === dep).sort(porTag(porNome));
       const ativos = doDep.filter(aguarda);
       // quem já foi integrado e quem não vai ficar ficam em listas fechadas no fim da coluna, para não encher o quadro
       const fechada = (k, rot, ic, gente) => {
@@ -929,15 +933,30 @@
   function linkWhats(p, texto) {
     return 'https://wa.me/55' + p.fone + (texto ? '?text=' + encodeURIComponent(texto) : '');
   }
-  // dois botões, porque o sistema não sabe se é irmão ou irmã e não tenta adivinhar pelo nome
-  function enviarBoas(p) {
-    if (!p.fone) return null;
-    return h('div', { class: 'boas', role: 'group', 'aria-labelledby': 'boas-dica' }, [
-      h('p', { class: 'boas-dica', id: 'boas-dica', text: 'Ainda não? Escolha abaixo e o WhatsApp abre com a mensagem pronta.' }),
-      h('div', { class: 'boas-ops' }, [['Irmão', false], ['Irmã', true]].map(([rot, f]) => h('a', {
-        class: 'boas-op', href: linkWhats(p, boasVindas(f)), target: '_blank', rel: 'noopener noreferrer',
-        'data-acao': 'whats', 'data-foco': 'boas-' + (f ? 'a' : 'o'), 'aria-label': 'Enviar as boas-vindas para ' + (f ? 'irmã' : 'irmão'),
-      }, [icone('message-circle'), h('span', { text: rot })]))),
+  const GENEROS = ['Homem', 'Mulher'];
+  // a etapa inicial, uma coisa de cada vez: homem ou mulher (o sistema não sabe e não tenta adivinhar pelo nome); com a escolha,
+  // os botões grandes de mandar a mensagem certa e de ligar; e, mandada a mensagem, passar para a próxima etapa
+  let generoNovo = false; // acabou de escolher: o resto entra com movimento só nessa hora
+  function etapaInicial(p, q) {
+    const g = GENEROS.indexOf(p.genero);
+    const novo = generoNovo ? ' entra' : '';
+    return [
+      h('h3', { class: 'proximo-q', id: 'q-genero' }, [h('b', { text: 'Antes de entrar em contato' }), ', esta pessoa é:']),
+      h('div', { class: 'simnao', role: 'group', 'aria-labelledby': 'q-genero' }, GENEROS.map((v, i) => h('button', {
+        type: 'button', class: 'op op-gen', 'aria-pressed': String(g === i), 'data-genero': v, 'data-foco': 'gen-' + v,
+      }, [g === i ? icone('check') : null, h('span', { text: v })]))),
+    ].concat(g < 0 ? [] : [
+      p.fone ? h('div', { class: 'boas-ops' + novo }, [
+        h('a', { class: 'boas-op boas-msg', href: linkWhats(p, boasVindas(g === 1)), target: '_blank', rel: 'noopener noreferrer', 'data-foco': 'boas-msg' },
+          [icone('whatsapp'), h('span', { text: 'Enviar mensagem' })]),
+        h('a', { class: 'boas-op', href: 'tel:+55' + p.fone, 'data-foco': 'boas-tel' }, [icone('phone'), h('span', { text: 'Ligar' })]),
+      ]) : null,
+      p.fone ? h('p', { class: 'boas-dica', text: 'O WhatsApp abre com a mensagem pronta para ' + (g === 1 ? 'irmã' : 'irmão') + '.' })
+        : h('p', { class: 'boas-dica boas-sem', text: 'Falta um WhatsApp completo para mandar a mensagem ou ligar. Corrija em Editar dados.' }),
+      h('div', { class: 'boas-fim' + novo }, [
+        h('h3', { class: 'proximo-q', id: 'q-prox-' + q.k, text: q.q }),
+        h('button', { type: 'button', class: 'passar', 'data-campo': 'boas', 'data-valor': 'Sim', 'data-foco': 'passar' }, [h('span', { text: 'Passar para a próxima etapa' }), icone('chevron-right')]),
+      ]),
     ]);
   }
 
@@ -1002,28 +1021,38 @@
     const corpo = h('div', { class: 'ficha-corpo' });
     const ver = soVer(p); // só para visualizar: nenhum campo, nenhum botão que muda a ficha
 
+    const prox = falta(p);
+    const inicial = prox === 'boas' && !ver; // ainda sem boas-vindas: conversa e ligação ficam no próximo passo, não aqui em cima
+
     corpo.append(h('header', { class: 'pessoa-cab' }, [
       h('h2', { id: 'ficha-nome', tabindex: '-1', text: p.nome }),
       h('p', { class: 'pessoa-meta' }, [tagDepto(p), h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta })]),
-      p.decisao ? h('p', { class: 'pessoa-cadastro' }, ['Cadastro inicial: ', h('b', { text: p.decisao })]) : null,
-      p.quando ? h('p', { class: 'pessoa-data', text: (p.decisao === VISITA ? 'Visitou em ' : 'Decidiu em ') + dataBr(p.quando) + ' · ' + textoDias(p) }) : null,
-      !daCasa(p) && p.adicionado ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No sistema desde ' + dataBr(p.adicionado) }) : null,
-      daCasa(p) && p.deptoEm ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No departamento desde ' + dataBr(p.deptoEm) }) : null,
-      p.naPlanilha ? null : h('p', { class: 'pessoa-fora', text: 'Esta linha saiu da planilha. A cópia continua guardada no sistema.' }),
-      p.whats ? h('p', { class: 'pessoa-fone', text: p.whats }) : null,
-      p.editado ? h('p', { class: 'pessoa-editado', text: textoEditado(p.editado) }) : null,
     ]));
-    // editar, conversar e ligar: os três na mesma linha
-    if (p.fone || !ver) {
+    // os dados, um por linha: o que é à esquerda, o valor à direita. Editar fica junto do que ele corrige
+    const dado = (rot, v, cor) => h('div', { class: 'pd' }, [h('dt', { text: rot }), h('dd', null, [
+      cor >= 0 ? h('span', { class: 'sw dc' + cor, 'aria-hidden': 'true' }) : null, h('span', { text: v }),
+    ])]);
+    corpo.append(h('div', { class: 'g pessoa-dados' }, [
+      h('dl', null, [
+        dado('WhatsApp', p.whats || 'Sem número'),
+        p.genero && !inicial ? dado('Homem ou mulher', p.genero) : null, // na etapa inicial, a escolha está logo abaixo
+        p.decisao ? dado('Cadastro inicial', p.decisao, DECISOES.indexOf(p.decisao)) : null,
+        p.quando ? dado(p.decisao === VISITA ? 'Visitou em' : 'Decidiu em', dataBr(p.quando) + ' · ' + textoDias(p)) : null,
+        !daCasa(p) && p.adicionado ? dado('No sistema desde', dataBr(p.adicionado)) : null,
+        daCasa(p) && p.deptoEm ? dado('No departamento desde', dataBr(p.deptoEm)) : null,
+      ]),
+      ver ? null : h('button', { type: 'button', class: 'pd-editar', id: 'ficha-editar', 'data-acao': 'editar', 'data-foco': 'editar' }, [icone('user-pen'), h('span', { text: 'Editar dados' })]),
+    ]));
+    if (!p.naPlanilha) corpo.append(h('p', { class: 'pessoa-fora', text: 'Esta linha saiu da planilha. A cópia continua guardada no sistema.' }));
+    if (p.editado) corpo.append(h('p', { class: 'pessoa-editado', text: textoEditado(p.editado) }));
+    if (p.fone && !inicial) {
       corpo.append(h('div', { class: 'acoes' }, [
-        ver ? null : h('button', { type: 'button', class: 'acao', id: 'ficha-editar', 'data-acao': 'editar', 'data-foco': 'editar' }, [icone('user-pen'), h('span', { text: 'Editar dados' })]),
-        !p.fone ? null : h('a', { class: 'acao acao-wa', href: linkWhats(p), target: '_blank', rel: 'noopener noreferrer', 'data-acao': 'whats', 'data-foco': 'wa' }, [icone('message-circle'), h('span', { text: 'Acessar Conversa' })]),
-        !p.fone ? null : h('a', { class: 'acao', href: 'tel:+55' + p.fone, 'data-foco': 'tel' }, [icone('phone'), h('span', { text: 'Ligar' })]),
+        h('a', { class: 'acao acao-wa', href: linkWhats(p), target: '_blank', rel: 'noopener noreferrer', 'data-foco': 'wa' }, [icone('whatsapp'), h('span', { text: 'Acessar Conversa' })]),
+        h('a', { class: 'acao', href: 'tel:+55' + p.fone, 'data-foco': 'tel' }, [icone('phone'), h('span', { text: 'Ligar' })]),
       ]));
     }
 
     // próximo passo: só a pergunta que falta, em destaque
-    const prox = falta(p);
     // uma pergunta e a resposta à direita; toque para mudar. fixo: só para ver
     const linhaPasso = (k, fixo) => {
       const q = PASSOS.find(x => x.k === k);
@@ -1069,12 +1098,12 @@
       const q = PASSOS.find(x => x.k === prox);
       corpo.append(h('section', { class: 'proximo', 'aria-label': 'Próximo passo', 'aria-busy': S.salvando[p.id + '|' + q.k] ? 'true' : null }, [
         h('p', { class: 'proximo-rot' }, [iconeEtapa(etapa(p)), 'Próximo passo']),
+      ].concat(prox === 'boas' ? etapaInicial(p, q) : [
         h('h3', { class: 'proximo-q', id: 'q-prox-' + q.k, text: q.q }),
         prox === 'resposta' && p.resposta === 'Não' ? h('p', { class: 'proximo-dica', text: 'Ainda sem resposta. Vale tentar de novo pelo WhatsApp ou ligar.' }) : null,
         prox === 'depto' && p.form && p.form.dep ? h('p', { class: 'proximo-dica', text: 'No formulário, a pessoa escolheu: ' + p.form.dep + '.' }) : null,
         controle(p, q, 'prox'),
-        prox === 'boas' ? enviarBoas(p) : null,
-      ]));
+      ])));
     } else {
       const nao = saiu(p);
       const daIgreja = p.fica === 'Não'; // disse à equipe geral, antes de ir para um departamento
@@ -1197,10 +1226,11 @@
       campos: [
         { k: 'nome', rot: 'Nome e sobrenome', tipo: 'text', valor: c.nome, max: 80 },
         { k: 'whats', rot: 'WhatsApp', tipo: 'text', valor: c.whats, max: 20, modo: 'tel', cap: 'off', mascara: 'fone', dica: '(11) 91234-5678' },
+        { k: 'genero', rot: 'Homem ou mulher', tipo: 'escolha', valor: p.genero, opcoes: GENEROS.map(v => ({ v, t: v })) },
         fixaDecisao ? null : { k: 'decisao', rot: 'Decisão', tipo: 'escolha', valor: c.decisao, opcoes: ops.map(v => ({ v, t: DECISAO_CURTA[v] || v })) },
       ].filter(Boolean),
       validar: v => {
-        if (fixaDecisao) v[2] = c.decisao;
+        if (fixaDecisao) v[3] = c.decisao;
         const nome = limpar(v[0], 80);
         if (nome !== c.nome && (nome.split(' ').length < 2 || !/\p{L}/u.test(nome))) return ['Escreva o nome e o sobrenome.', 'nome'];
         if (v[1] !== c.whats && v[1]) {
@@ -1208,13 +1238,22 @@
           if (d.length > 11 && d.indexOf('55') === 0) d = d.slice(2);
           if (!/^[1-9][1-9]\d{8,9}$/.test(d)) return ['Confira o WhatsApp: DDD e número, como (11) 91234-5678.', 'whats'];
         }
-        if (!v[2] && !fixaDecisao) return ['Escolha a decisão.', 'decisao'];
-        if (nome === c.nome && v[1] === c.whats && v[2] === c.decisao) return ['Nenhum dado mudou. Corrija o que precisar ou toque em Cancelar.', 'nome'];
+        if (!v[3] && !fixaDecisao) return ['Escolha a decisão.', 'decisao'];
+        if (nome === c.nome && v[1] === c.whats && v[3] === c.decisao && (!v[2] || v[2] === p.genero)) return ['Nenhum dado mudou. Corrija o que precisar ou toque em Cancelar.', 'nome'];
         return '';
       },
       acao: async v => {
-        const r = await api({ acao: 'editar', token: S.token, id: p.id, de: c, para: { nome: limpar(v[0], 80), whats: v[1], nasc: c.nasc, decisao: v[2] } });
-        if (r.ok && r.pessoa) { trocar(r.pessoa); return r; }
+        const nome = limpar(v[0], 80);
+        const antes = achar(p.id) || p;
+        let r = { ok: true, pessoa: antes };
+        if (v[2] && v[2] !== antes.genero) { // fica no acompanhamento, não nos dados que vieram da planilha
+          r = await api({ acao: 'salvar', token: S.token, id: p.id, campo: 'genero', de: antes.genero, para: v[2] });
+          if (r.ok && r.pessoa) trocar(r.pessoa);
+        }
+        if (r.ok && (nome !== c.nome || v[1] !== c.whats || v[3] !== c.decisao)) {
+          r = await api({ acao: 'editar', token: S.token, id: p.id, de: c, para: { nome, whats: v[1], nasc: c.nasc, decisao: v[3] } });
+        }
+        if (r.ok && r.pessoa) { if (r.pessoa !== antes) trocar(r.pessoa); return r; }
         // alguém mudou antes: mostra como ficou, e a pessoa edita de novo em cima do certo
         if (r.erro === 'conflito' && r.pessoa) { trocar(r.pessoa); render(); aviso(msgDe(r, 'Alguém da equipe mudou isto agora.')); return null; }
         if (r.erro === 'sumiu') { aviso(msgDe(r, 'Esta pessoa não está mais na lista.')); recarregar(false); return null; }
@@ -1384,15 +1423,22 @@
     if (S.editando === campo) S.editando = '';
     S.pendentes++;
     S.salvando[chave] = (S.salvando[chave] || 0) + 1;
+    const pedido = { id, campo, para };
+    S.esperando.push(pedido);
     render();
     S.fila = S.fila.then(async () => {
       try {
-        const r = await api({ acao: 'salvar', token: S.token, id: id, campo: campo, de: de, para: para });
+        const r = await api({ acao: 'salvar', token: S.token, id: id, campo: campo, de: de, para: para }).finally(() => { S.esperando = S.esperando.filter(x => x !== pedido); });
         if (r.ok) {
-          if (r.pessoa) trocar(r.pessoa);
+          if (r.pessoa) {
+            trocar(r.pessoa);
+            // o que foi respondido logo depois ainda está na fila: a resposta desta gravação não pode apagar da tela
+            const q = achar(id);
+            S.esperando.forEach(x => { if (q && x.id === id) q[x.campo] = x.para; });
+          }
           if (desfazendo) aviso('Mudança desfeita');
           else if (recomeca) aviso(para ? 'Salvo. Em ' + para + ', a integração começa do zero' : 'Salvo. A pessoa saiu do departamento', null, null, 6000);
-          else aviso(msgOk || 'Salvo', 'Desfazer', () => { const q = achar(id); if (q && q[campo] === para) salvar(q, campo, de, true); });
+          else if (msgOk !== false) aviso(msgOk || 'Salvo', 'Desfazer', () => { const q = achar(id); if (q && q[campo] === para) salvar(q, campo, de, true); });
         } else if (r.erro === 'conflito' && r.pessoa) {
           trocar(r.pessoa);
           aviso(msgDe(r, 'Alguém mudou isto agora. Veja como ficou.'), null, null, 5000);
@@ -1622,112 +1668,58 @@
   // o departamento do painel: o de quem está usando, ou o que o admin escolheu no filtro ('' = painel geral)
   const depDoPainel = () => (S.admin ? (S.painel.dep === SEM_DEP ? '' : S.painel.dep) : S.depto);
 
-  /* início do culto e apelo: muita gente preenche quando chega e, depois de uma pausa, mais alguns preenchem na hora do apelo.
-     A maior pausa separa os dois. À noite, ela começa depois das 18h e o apelo, entre 20h e 22h45; de manhã, o apelo vem pelo
-     menos 75 minutos depois do primeiro preenchimento. Noite sem pausa clara usa o horário de costume dos outros cultos */
-  const MIN = 6e4;
+  /* início e final do culto, com a divisão fixa: até as 20h30 é o início; das 20h30 em diante, o final. Os cultos são à noite, e
+     quem preenche antes das 19h (chegou cedo) também conta no início, para ninguém ficar de fora */
   const HORA = 36e5;
-  const PAUSA = 20 * MIN;
-  const COSTUME = 20 * HORA + 35 * MIN; // como foi em 01/01/2027, enquanto não há outro culto para comparar
-  const MOMENTO = { ini: 'Início do culto', ape: 'Hora do apelo' };
+  const DIVISAO = 20.5 * HORA;
+  const MOMENTO = { ini: 'Início do culto', ape: 'Final do culto' };
+  const NOTA_CULTO = '* Início do culto: das 19h às 20h30. Final do culto: das 20h30 até o último horário.';
   const horaMin = ms => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const diaCulto = ms => diaIni(ms - 4 * HORA).getTime(); // a madrugada ainda é do culto da noite
-  const daNoite = ms => ms >= diaCulto(ms) + 15 * HORA;
-  const chaveCulto = ms => diaCulto(ms) + (daNoite(ms) ? 1 : 0);
-  let cultosLidos = { de: null, n: -1, M: null };
-  function cultos() {
-    if (cultosLidos.de === S.pessoas && cultosLidos.n === S.pessoas.length) return cultosLidos.M;
-    const M = new Map();
-    S.pessoas.forEach(p => {
-      if (!p.quando) return;
-      const k = chaveCulto(p.quando);
-      if (!M.has(k)) M.set(k, { dia: diaCulto(p.quando), noite: daNoite(p.quando), t: [], corte: 0, costume: false });
-      M.get(k).t.push(p.quando);
-    });
-    M.forEach(c => {
-      c.t.sort((a, b) => a - b);
-      if (!c.noite && c.t.length < 10) return; // poucos preenchimentos espalhados pela manhã não são um culto
-      const de = c.noite ? c.dia + 20 * HORA : c.t[0] + 75 * MIN;
-      const ate = c.noite ? c.dia + 22.75 * HORA : Infinity;
-      let maior = PAUSA;
-      for (let i = 1; i < c.t.length; i++) {
-        const a = c.t[i - 1];
-        const b = c.t[i];
-        if (b < de || b > ate || (c.noite && a < c.dia + 18 * HORA) || b - a < maior) continue;
-        maior = b - a;
-        c.corte = Math.round((a + b) / 2 / MIN) * MIN;
-      }
-    });
-    const horas = Array.from(M.values()).filter(c => c.noite && c.corte).map(c => c.corte - c.dia).sort((a, b) => a - b);
-    const costume = horas.length ? horas[Math.floor(horas.length / 2)] : COSTUME;
-    M.forEach(c => { if (!c.corte) { c.corte = c.noite ? c.dia + costume : Infinity; c.costume = c.noite; } });
-    cultosLidos = { de: S.pessoas, n: S.pessoas.length, M };
-    return M;
-  }
-  const momento = p => (!p.quando ? '' : p.quando >= cultos().get(chaveCulto(p.quando)).corte ? 'ape' : 'ini');
+  const momento = p => (!p.quando ? '' : p.quando - diaCulto(p.quando) >= DIVISAO ? 'ape' : 'ini');
 
-  // quantos preenchimentos em cada momento, por horário e por decisão. F: as pessoas do painel, sem o filtro de momento
+  // quantas pessoas preencheram no início e no final do culto, e o que marcaram. F: as pessoas do painel, sem o filtro de momento
   function cardCulto(F) {
     const C = F.filter(p => p.quando);
     if (!C.length) return null;
     const L = { ini: C.filter(p => momento(p) === 'ini'), ape: C.filter(p => momento(p) === 'ape') };
-    const chaves = Array.from(new Set(C.map(p => chaveCulto(p.quando)))).sort((a, b) => a - b);
-    const faixa = G => {
-      if (chaves.length > 1 || !G.length) return '';
-      const a = horaMin(G.reduce((m, p) => Math.min(m, p.quando), Infinity));
-      const b = horaMin(G.reduce((m, p) => Math.max(m, p.quando), 0));
-      return a === b ? 'às ' + a : a + ' às ' + b;
-    };
-    const topo = numeros([
-      { rot: 'Geral', n: C.length, sub: chaves.length > 1 ? 'em ' + fmt(chaves.length) + ' cultos' : 'o culto inteiro', sub2: faixa(C) },
-      { rot: MOMENTO.ini, n: L.ini.length, sub: pct(L.ini.length, C.length) + '%', sub2: faixa(L.ini), cor: '-ini' },
-      { rot: MOMENTO.ape, n: L.ape.length, sub: pct(L.ape.length, C.length) + '%', sub2: faixa(L.ape), cor: '-ape' },
-    ], 'nums-3');
-    // preenchimentos por horário do dia (com mais de um culto, soma todos)
-    const mins = C.map(p => Math.floor((p.quando - diaCulto(p.quando)) / MIN));
-    const min = Math.min.apply(null, mins);
-    const max = Math.max.apply(null, mins);
-    const passo = [10, 15, 20, 30].find(s => (max - min) / s <= 30) || 60;
-    const inicio = Math.floor(min / passo) * passo;
-    const cadaHora = max - min <= 7 * 60 ? 1 : max - min <= 14 * 60 ? 2 : 4;
-    const hora = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
-    const baldes = [];
-    for (let m = inicio; m <= max; m += passo) baldes.push({ m, n: 0, a: 0 });
-    C.forEach((p, i) => { const b = baldes[Math.floor((mins[i] - inicio) / passo)]; b.n++; if (momento(p) === 'ape') b.a++; });
-    baldes.forEach(b => {
-      b.ini = b.n ? Math.round((b.n - b.a) * 100 / b.n) : 100;
-      b.longo = 'das ' + hora(b.m) + ' às ' + hora(b.m + passo) + (!b.a ? '' : b.a === b.n ? ', no apelo' : ', ' + fmt(b.a) + ' no apelo');
-      b.marca = b.m % (60 * cadaHora) === 0;
-      b.rot = (Math.floor(b.m / 60) % 24) + 'h';
-    });
+    const dias = Array.from(new Set(C.map(p => diaCulto(p.quando)))).sort((a, b) => a - b);
+    const varios = dias.length > 1;
+    // as palavras em destaque; embaixo, a quantidade e o que marcaram, em barras (a barra cheia é todo mundo daquele momento)
+    const parte = k => h('li', { class: 'dado parte' }, [
+      h('h3', { class: 'parte-nome' }, [MOMENTO[k], h('span', { 'aria-hidden': 'true', text: '*' })]),
+      h('p', { class: 'parte-n', text: plural(L[k].length, 'pessoa', 'pessoas') + ' · ' + pct(L[k].length, C.length) + '%' }),
+      dec.length && L[k].length ? barras(dec.map((l, i) => {
+        const n = l[k === 'ini' ? 2 : 3];
+        const p = pct(n, L[k].length) + '%';
+        return { rot: l[0], n, sub: p, cor: i, dica: MOMENTO[k] + ', ' + l[0] + ': ' + plural(n, 'pessoa', 'pessoas') + ' · ' + p };
+      }), L[k].length) : null,
+    ]);
     const dec = S.painel.dec ? [] : DECISOES.map(d => {
       const n = G => G.filter(p => p.decisao === d).length;
       return [DECISAO_CURTA[d], n(C), n(L.ini), n(L.ape)];
     });
-    const M = cultos();
-    const porCulto = chaves.map(k => {
-      const c = M.get(k);
-      const dois = chaves.indexOf(c.noite ? k - 1 : k + 1) >= 0; // dia com culto de manhã e à noite
-      const n = G => G.filter(p => chaveCulto(p.quando) === k).length;
-      return [dataBr(c.dia) + (dois ? c.noite ? ', à noite' : ', de manhã' : ''), n(L.ini), n(L.ape), c.corte === Infinity ? 'sem apelo' : horaMin(c.corte) + (c.costume ? ', de costume' : '')];
+    const porCulto = dias.map(d => {
+      const n = G => G.filter(p => diaCulto(p.quando) === d).length;
+      return [dataBr(d), n(C), n(L.ini), n(L.ape)];
     });
-    const cabCulto = ['Culto', 'Início', 'Apelo', 'Divisão'];
+    const emNumeros = l => l.map((x, i) => (i ? fmt(x) : x));
     return {
-      card: card('Início do culto e apelo', 'Quantas pessoas preencheram em cada momento', h('div', null, [
-        topo,
-        h('h3', { class: 'card-sec', text: 'Preenchimentos por horário' }),
-        colunas({ modo: 'hora', baldes }, 'pessoa', 'pessoas', 'Preenchimentos'),
-        !dec.length ? null : h('h3', { class: 'card-sec', text: 'O que marcaram em cada momento' }),
-        !dec.length ? null : tabela(['Decisão', 'Geral', 'Início', 'Apelo'], dec.map(l => l.map((c, i) => (i ? fmt(c) : c)))),
+      card: card('Início e final do culto', dec.length ? 'Quantas pessoas preencheram e o que marcaram em cada momento' : 'Quantas pessoas preencheram em cada momento', h('div', null, [
+        h('ul', { class: 'nums partes' }, [parte('ini'), parte('ape')]),
+        h('p', { class: 'partes-total', text: (varios ? 'Nos ' + fmt(dias.length) + ' cultos: ' : 'No culto inteiro: ') + plural(C.length, 'pessoa', 'pessoas') }),
       ]), {
-        id: 'c-culto', largo: true,
-        nota: 'A maior pausa entre os preenchimentos separa o início do apelo. Noite sem pausa clara usa o horário de costume.',
-        tabela: tabela(cabCulto, porCulto.map(l => [l[0], fmt(l[1]), fmt(l[2]), l[3]])),
+        id: 'c-culto', largo: true, nota: NOTA_CULTO.replace(/(das|às) (\d)/g, '$1\u00a0$2') + ' A planilha sai com a visão escolhida no filtro do culto.',
+        tabela: !dec.length && !varios ? null : h('div', null, [
+          dec.length ? tabela(['Decisão', 'Geral', 'Início', 'Final'], dec.map(emNumeros)) : null,
+          varios ? tabela(['Culto', 'Geral', 'Início', 'Final'], porCulto.map(emNumeros)) : null,
+        ]),
       }),
-      tabelas: [
-        { tit: 'Início do culto e apelo', cab: ['Decisão', 'Geral', MOMENTO.ini, MOMENTO.ape], linhas: dec.concat([['Total', C.length, L.ini.length, L.ape.length]]) },
-        { tit: 'Por culto', cab: cabCulto, linhas: porCulto },
-      ],
+      // o que a página do culto da planilha mostra
+      dados: { C, L, dec, porCulto },
+      resumo: { tit: 'Início e final do culto', cab: ['Momento', 'Pessoas', '% do total'], linhas: [
+        [MOMENTO.ini, L.ini.length, { pct: L.ini.length / C.length }], [MOMENTO.ape, L.ape.length, { pct: L.ape.length / C.length }],
+      ] },
     };
   }
 
@@ -1820,11 +1812,11 @@
   // barras deitadas: rótulo e número em cima, barra fina embaixo
   function barras(itens, max) {
     return h('div', { class: 'barras' }, itens.map(it => {
-      const v = h('span', { class: 'barra-v' });
+      const v = h('span', { class: 'barra-v' + (it.cor == null ? '' : ' dc' + it.cor) });
       v.style.setProperty('--w', (max ? (it.n ? Math.max(1.5, it.n * 100 / max) : 0) : 0) + '%');
       return h('div', { class: 'barra', tabindex: '0', 'data-dica': it.dica }, [
         h('span', { class: 'barra-rot', text: it.rot }),
-        h('span', { class: 'barra-n', text: fmt(it.n) }),
+        h('span', { class: 'barra-n' }, [fmt(it.n), it.sub ? h('span', { class: 'barra-sub', text: ' · ' + it.sub }) : null]),
         h('span', { class: 'barra-trilho', 'aria-hidden': 'true' }, v),
       ]);
     }));
@@ -1888,15 +1880,14 @@
     }));
     const area = h('div', { class: 'col-area' }, B.map((b, i) => {
       const c = h('div', { class: 'col', 'data-dica': b.longo + ': ' + plural(b.n, um, varios) }, [
-        h('span', { class: 'col-b' + (b.n ? '' : ' zero') + (b.ini == null ? '' : ' culto') }),
+        h('span', { class: 'col-b' + (b.n ? '' : ' zero') }),
         i === pico && b.n ? h('span', { class: 'col-pico', text: fmt(b.n) }) : null,
-        (b.marca != null ? b.marca : i % cada === 0 || i === B.length - 1 && B.length <= 7) ? h('span', { class: 'col-x', text: b.rot }) : null,
+        (i % cada === 0 || i === B.length - 1 && B.length <= 7) ? h('span', { class: 'col-x', text: b.rot }) : null,
       ]);
       c.style.setProperty('--h', (b.n * 100 / topo) + '%');
-      if (b.ini != null) c.style.setProperty('--ini', b.ini + '%');
       return c;
     }));
-    const nome = { dia: 'por dia', semana: 'por semana', mes: 'por mês', hora: 'por horário' }[serie.modo];
+    const nome = { dia: 'por dia', semana: 'por semana', mes: 'por mês' }[serie.modo];
     return h('div', {
       class: 'colunas', role: 'img',
       'aria-label': tit + ' ' + nome + ', o maior número foi ' + fmt(B[pico].n) + ' em ' + B[pico].longo + '. Os números estão em Ver em tabela.',
@@ -1934,7 +1925,6 @@
       h('span', { class: 'dado-rot' }, [x.cor == null ? null : h('span', { class: 'sw dc' + x.cor, 'aria-hidden': 'true' }), h('span', { text: x.rot })]),
       h('b', { class: 'dado-v', text: fmt(x.n) }),
       h('span', { class: 'dado-sub', text: x.sub }),
-      x.sub2 ? h('span', { class: 'dado-sub', text: x.sub2 }) : null,
     ])));
   }
   // decisões: quantas pessoas marcaram cada uma, em número, e a barra que compara as quatro
@@ -2070,12 +2060,12 @@
 
   // as pessoas de um departamento, uma por linha; comDep: com a coluna do nome do departamento
   function tabelaDep(pessoas, comDep) {
-    const cab = [['Nome', 30], ['WhatsApp', 18], ['Decisão', 18], ['Data da decisão', 13], ['Chegou ao departamento', 16], comDep ? ['Departamento', 22] : null,
+    const cab = [['Nome', 30], ['WhatsApp', 18], ['Homem ou mulher', 12], ['Decisão', 18], ['Data da decisão', 13], ['Chegou ao departamento', 16], comDep ? ['Departamento', 22] : null,
       ['Quem recebeu', 24], ['Batizado', 11], ['Membro da AD Brás', 13], ['Situação', 26], ['Por quê', 40], ['Observações', 44], ['Lista', 26]].filter(Boolean);
     return {
       larguras: cab.map(c => c[1]), cab: cab.map(c => cel(c[0], 'cab')),
       linhas: pessoas.map(p => [
-        cel(p.nome, 'longo'), cel(p.whats), cel(DECISAO_CURTA[p.decisao] || p.decisao), celData(p.quando), celData(p.deptoEm), comDep ? cel(p.depto) : null,
+        cel(p.nome, 'longo'), cel(p.whats), cel(p.genero), cel(DECISAO_CURTA[p.decisao] || p.decisao), celData(p.quando), celData(p.deptoEm), comDep ? cel(p.depto) : null,
         cel(p.resp, 'longo'), cel(p.batizado), cel(p.membro), cel(situacaoDep(p)), cel(p.opiniao, 'longo'), cel(p.obs, 'longo'), cel(p.origem, 'longo'),
       ].filter(Boolean)),
     };
@@ -2093,12 +2083,46 @@
       t.linhas.forEach(l => linhas.push(l.map(c => cel(c))));
     });
     const folhas = [{ nome: 'Resumo', larguras: [38, 16, 20, 20], linhas }];
+    if (R.culto) folhas.push(folhaCulto(R.culto, R.mom, linhas.slice(1, 3)));
     if (R.pessoas) {
       const t = tabelaDep(R.pessoas, true);
       folhas.push({ nome: 'Pessoas', larguras: t.larguras, congelar: 1, filtro: true, linhas: [t.cab].concat(t.linhas) });
     }
     if (R.gente) folhas.push(folhaPorDia(R.gente), folhaPessoas(R.gente));
     return folhas;
+  }
+
+  /* início e final do culto, como no Painel: quantas pessoas, o que marcaram e cada culto. Com um momento escolhido no filtro, a
+     página (e a lista de pessoas) traz só ele */
+  const CORES_DECISAO = ['DF4252', '0A9E7F', 'D97706', '8B93B0']; // as mesmas das tags
+  function folhaCulto(D, mom, cab) {
+    const grupos = [['', 'Geral', D.C], ['ini', MOMENTO.ini, D.L.ini], ['ape', MOMENTO.ape, D.L.ape]].filter(x => !mom || x[0] === mom);
+    const nomes = mom ? ['Pessoas'] : grupos.map(x => x[1]);
+    const pos = mom === 'ape' ? [3] : mom ? [2] : [1, 2, 3]; // as colunas de D.dec e D.porCulto: geral, início e final
+    const linhas = [[cel('DIM · ' + (mom ? MOMENTO[mom] : 'Início e final do culto'), 'titulo')]].concat(cab);
+    const secao = (tit, c) => linhas.push([], [cel(tit, 'secao')], c.map((x, i) => cel(x, i ? 'cabnum' : 'cab')));
+    const linha = l => linhas.push([cel(l[0])].concat(pos.map(i => cel(l[i]))));
+    const graficos = [];
+
+    secao('Quantas pessoas em cada momento', ['Momento', 'Pessoas', '% do total']);
+    grupos.forEach(x => linhas.push([cel(x[1]), cel(x[2].length), cel({ pct: x[2].length / D.C.length })]));
+    if (D.dec.length) {
+      secao('O que marcaram' + (mom ? '' : ' em cada momento'), ['Decisão'].concat(nomes));
+      const de = linhas.length;
+      D.dec.forEach(linha);
+      linhas.push([cel('Total')].concat(grupos.map(x => cel(x[2].length))));
+      // o que marcaram em barras, um gráfico por momento, com as cores das tags
+      grupos.forEach((x, i) => {
+        if (!x[0] || !x[2].length) return;
+        linhas.push([], [cel(x[1] + ' · ' + plural(x[2].length, 'pessoa', 'pessoas'), 'secao')]);
+        graficos.push({ linha: linhas.length, altura: 7, colunas: 4, de, ate: de + D.dec.length - 1, valor: i + 1, cores: CORES_DECISAO, max: x[2].length, descricao: 'O que marcaram, ' + x[1] });
+        for (let j = 0; j < 7; j++) linhas.push([]);
+      });
+    }
+    secao('Por culto', ['Culto'].concat(nomes));
+    D.porCulto.forEach(linha);
+    linhas.push([], [cel(NOTA_CULTO, 'sub')]);
+    return { nome: mom ? MOMENTO[mom] : 'Início e final do culto', larguras: [32, 16, 18, 18], linhas, graficos: graficos.length ? graficos : null };
   }
 
   // aba Departamentos (admin): uma página por departamento, com as pessoas dele, e um resumo na primeira
@@ -2157,14 +2181,14 @@
 
   // as mesmas pessoas em lista, uma por linha, com todas as respostas e filtro em cada coluna
   function folhaPessoas(gente) {
-    const cab = [['Nome', 30], ['WhatsApp', 18], ['Decisão', 17], ['Data da decisão', 13], ['Horário', 10], ['Momento do culto', 18], ['Etapa', 27], ['Boas-vindas', 13], ['Respondeu', 12], ['Vai ficar', 10],
+    const cab = [['Nome', 30], ['WhatsApp', 18], ['Homem ou mulher', 12], ['Decisão', 17], ['Data da decisão', 13], ['Horário', 10], ['Momento do culto', 18], ['Etapa', 27], ['Boas-vindas', 13], ['Respondeu', 12], ['Vai ficar', 10],
       ['Batizado', 11], ['Precisa do discipulado', 14], ['Membro da AD Brás', 13], ['Departamento', 22], ['Quem recebeu', 24], ['Integração', 22], ['Por quê (integração)', 40], ['Por que não vai ficar', 34], ['Onde mora', 24], ['Para qual igreja vai', 26], ['Observações', 44], ['Lista', 26]];
     return {
       nome: 'Lista completa', larguras: cab.map(c => c[1]), congelar: 1, filtro: true,
       linhas: [cab.map(c => cel(c[0], 'cab'))].concat(gente.map(p => {
         const fica = p.fica === 'Sim';
         const nao = p.fica === 'Não';
-        return [cel(p.nome, 'longo'), cel(p.whats), cel(DECISAO_CURTA[p.decisao] || p.decisao), celData(p.quando), cel(p.quando ? horaMin(p.quando) : ''), cel(MOMENTO[momento(p)] || ''), cel(nomeEtapa(etapa(p)), 'longo'),
+        return [cel(p.nome, 'longo'), cel(p.whats), cel(p.genero), cel(DECISAO_CURTA[p.decisao] || p.decisao), celData(p.quando), cel(p.quando ? horaMin(p.quando) : ''), cel(MOMENTO[momento(p)] || ''), cel(nomeEtapa(etapa(p)), 'longo'),
           cel(p.boas), cel(p.resposta), cel(p.fica), cel(fica ? p.batizado : ''), cel(fica && p.decisao === RECONCILIOU ? p.discipulado : ''), cel(fica ? p.membro : ''), cel(fica ? p.depto : ''), cel(fica ? p.resp : '', 'longo'), cel(fica && p.depto ? situacaoDep(p) : ''), cel(fica ? p.opiniao : '', 'longo'),
           cel(nao ? p.motivo : '', 'longo'), cel(nao ? p.mora : '', 'longo'), cel(nao ? p.igreja : '', 'longo'), cel(p.obs, 'longo'), cel(p.origem, 'longo')];
       })),
@@ -2322,13 +2346,14 @@
     // vão para a planilha os números da tela e, para o admin (o único que vê este painel), as pessoas que eles contam
     relatorio = {
       nome: [P.mom ? MOMENTO[P.mom] : '', P.dep === SEM_DEP ? 'Sem departamento ainda' : '', P.dec ? DECISAO_CURTA[P.dec] : ''].filter(Boolean).join(', ') || 'Geral', per: per, total: total, pessoas: null, gente: S.admin ? F.slice().sort(porData) : null,
+      culto: culto && culto.dados, mom: P.mom,
       tabelas: [
         { tit: 'Resumo', cab: ['Indicador', 'Pessoas', '% do total'], linhas: [
           ['Pessoas registradas', total, { pct: 1 }], ['Chegaram ao departamento', noDep, { pct: noDep / total }],
           ['Em andamento', andamento, { pct: andamento / total }], ['Paradas há 30 dias ou mais', paradas, { pct: paradas / total }],
         ] },
         { tit: 'Jornada', cab: ['Etapa', 'Pessoas', '% do total'], linhas: passos.map(x => [x[0], x[1], { pct: x[1] / total }]).concat([['Não vão ficar', naoFicam, { pct: naoFicam / total }]]) },
-        ...(culto ? culto.tabelas : []), tempo.tabela, tipo && tipo.tabela, membros.tabela,
+        culto && !P.mom ? culto.resumo : null, tempo.tabela, tipo && tipo.tabela, membros.tabela,
         comGente.length ? { tit: 'Por departamento', cab: ['Departamento', 'Pessoas', 'Sem quem recebeu'], linhas: comGente.map(x => [x.rot, x.n, x.sem]) } : null,
       ].filter(Boolean),
     };
@@ -3297,14 +3322,15 @@
       if (acao === 'assumir') { salvar(p, 'atendente', S.eu, false, 'Agora você atende ' + primeiroNome(p.nome)); return; }
       if (acao === 'editar') { editarDados(p); return; }
       if (acao === 'apagar') { if (S.admin) apagarFicha(p); return; }
-      if (acao === 'whats') {
-        if (S.geral && p.boas !== 'Sim' && !encaminhada(p)) {
-          const id = p.id;
-          setTimeout(() => aviso('Mandou as boas-vindas?', 'Marcar enviada', () => {
-            const q = achar(id);
-            if (q && q.boas !== 'Sim') salvar(q, 'boas', 'Sim');
-          }, 10000), 900);
-        }
+      if (alvo.dataset.genero) {
+        if (p.genero === alvo.dataset.genero) return;
+        generoNovo = !p.genero;
+        salvar(p, 'genero', alvo.dataset.genero, false, false); // o visto no botão já mostra que salvou
+        generoNovo = false;
+        // desce até o botão de passar de etapa; de novo ao terminar de salvar, porque a ficha é redesenhada e a rolagem para
+        const rolar = () => { const fim = S.aberta === p.id && ficha.querySelector('.boas-fim'); if (fim) fim.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
+        rolar();
+        S.fila.then(rolar);
         return;
       }
       if (acao === 'salvar-texto') {
@@ -3330,6 +3356,12 @@
         const pq = campoPq ? textoLimpo(campoPq) : p.opiniao;
         responder(p, c, p[c] === v ? '' : v); // tocar de novo na escolha desmarca
         if (pq && pq !== p.opiniao) salvar(p, 'opiniao', pq);
+        // saiu da etapa inicial: volta ao topo, onde agora estão homem ou mulher, a conversa e a ligação
+        if (alvo.classList.contains('passar')) {
+          const subir = () => { const cx = S.aberta === p.id && ficha.querySelector('.ficha-caixa'); if (cx) cx.scrollTo({ top: 0, behavior: 'smooth' }); };
+          subir();
+          S.fila.then(subir);
+        }
       }
     });
     // tocar em Integrado ou Não vai ficar não tira o foco do porquê: senão, o texto salvaria sozinho e o toque se perderia
