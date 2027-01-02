@@ -36,6 +36,16 @@
   // acesso de quem faz o atendimento geral: vê todas as pessoas e preenche a ficha até escolher o departamento
   // (dali em diante, só visualiza), sem painel, equipe nem apagar
   const ATENDE = 'Atendimento';
+  // a Secretaria vê quem marcou que quer ser membro, em qualquer etapa, e preenche a ficha como o Atendimento. De quem já está
+  // com ela, cuida como os outros departamentos (o servidor também confere)
+  const ehSecretaria = () => S.geral && !S.admin && !!S.depto;
+  const noMeuQuadro = () => !S.geral || (ehSecretaria() && S.aba === 'deps');
+  const daCasa = p => !S.admin && !!S.depto && encaminhada(p) && p.depto === S.depto;
+  // o admin principal pode ver o sistema como outro acesso vê (S.como). As regras são as daquele acesso, e quem confere é o
+  // servidor; Equipe e acessos continua à mão dele em qualquer visualização
+  const veEquipe = () => S.admin || S.mestre;
+  const soEquipe = () => S.mestre && !S.admin && S.geral && !S.depto; // vendo como Atendimento, que não tem painel
+  const COM_VISAO = ['dados', 'salvar', 'editar'];
   // boas-vindas: o texto oficial, no masculino e no feminino, igual para todas as listas (Entrevistas e Decisões).
   // É a única etapa com mensagem pronta, e quem envia não se identifica
   const boasVindas = f => [
@@ -86,12 +96,12 @@
   const ANTERIORES = ['boas', 'resposta', 'fica', 'batizado', 'discipulado', 'membro', 'depto'];
   const DEPTO_MUDA = ['resp', 'integrado', 'opiniao', 'batizado', 'membro'];
 
-  const PAINEL_PADRAO = { periodo: 'tudo', de: '', ate: '', pessoa: '', dec: '', dep: '' };
+  const PAINEL_PADRAO = { periodo: 'tudo', de: '', ate: '', mom: '', pessoa: '', dec: '', dep: '' };
   const S = {
-    token: '', eu: '', usuario: '', admin: false, geral: false, depto: '', pessoas: [], equipe: [], deps: [], curto: {}, ultima: 0, offline: false, versao: '',
-    variasFontes: false, modo: 'numeros', eq: null, eqErro: '', eqCarregando: false, eqAberto: '', eqNovo: false, eqNome: '',
+    token: '', eu: '', usuario: '', admin: false, geral: false, depto: '', mestre: false, como: '', pessoas: [], equipe: [], deps: [], depsTodos: [], curto: {}, ultima: 0, offline: false, versao: '',
+    modo: 'numeros', eq: null, eqErro: '', eqCarregando: false, eqAberto: '', eqNovo: false, eqNome: '',
     eqAdminNovo: false, eqDepNovo: '', eqEnviando: false, acessoNovo: null,
-    aba: 'pessoas', filtro: 'todos', busca: '', painel: Object.assign({}, PAINEL_PADRAO),
+    aba: 'pessoas', filtro: 'todos', tag: '', busca: '', painel: Object.assign({}, PAINEL_PADRAO),
     aberta: '', editando: '', carregando: false, pendentes: 0, salvando: {},
     fila: Promise.resolve(), recarregarDepois: false, rolagem: {}, integrados: {},
   };
@@ -294,7 +304,7 @@
   // a próxima pergunta sem resposta ('' = jornada concluída)
   function falta(p) {
     const doDepto = () => (!p.resp ? 'resp' : !p.integrado ? 'integrado' : !p.opiniao ? 'opiniao' : '');
-    if (!S.geral) return doDepto();
+    if (!S.geral || daCasa(p)) return doDepto();
     if (p.fica === 'Não') return !p.motivo ? 'motivo' : !p.mora ? 'mora' : !p.igreja ? 'igreja' : '';
     if (p.fica === 'Sim') {
       if (p.depto) return doDepto(); // batismo e membro que ficaram sem resposta se completam na jornada
@@ -328,8 +338,8 @@
   const concluida = p => falta(p) === '';
   // não vai ficar: disse à equipe geral ou, depois, o departamento anotou
   const saiu = p => p.fica === 'Não' || (!!p.depto && p.integrado === 'Não');
-  // o acesso Atendimento só visualiza quem já está com um departamento (o servidor também confere)
-  const soVer = p => S.geral && !S.admin && encaminhada(p);
+  // o Atendimento só visualiza quem já está com um departamento; a Secretaria, quem está com outro (o servidor também confere)
+  const soVer = p => S.geral && !S.admin && encaminhada(p) && !daCasa(p);
   // ainda espera alguém da equipe geral: quem já foi para um departamento é cuidado por lá
   const semAtendente = p => !p.atendente && !concluida(p) && !encaminhada(p);
   // o departamento sugerido na hora de escolher, e o porquê; a equipe pode escolher outro
@@ -348,6 +358,28 @@
   function tagDepto(p) {
     return (p.fica === 'Sim' || !S.geral) && p.depto ? h('span', { class: 'tag tag-dep', title: p.depto }, [icone('building-2'), h('span', { text: p.depto })]) : null;
   }
+  // o que a pessoa marcou no cadastro e de onde ela veio. Ficam no cartão até ela ir para um departamento: dali em diante o
+  // cartão só tem a etiqueta do departamento, e as duas continuam dentro da ficha
+  function tagsCadastro(p) {
+    if (encaminhada(p)) return [];
+    // a cor de cada opção é a mesma do Painel (dc0 a dc3); a origem fica neutra
+    const c = DECISOES.indexOf(p.decisao);
+    return [p.decisao ? h('span', { class: 'tag tag-marcou' + (c < 0 ? '' : ' tm' + c) }, [c < 0 ? null : h('span', { class: 'sw dc' + c, 'aria-hidden': 'true' }), h('span', { text: DECISAO_CURTA[p.decisao] || p.decisao })]) : null,
+      h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta })];
+  }
+  // filtro por tags da tela inicial: m = o que marcou, o = de onde veio, d = o departamento em que está
+  const temTag = (p, t) => { const v = t.slice(2); return t[0] === 'm' ? p.decisao === v : t[0] === 'o' ? p.etiqueta === v : encaminhada(p) && p.depto === v; };
+  function prepararTags() {
+    const enc = encaminhados();
+    const marcou = DECISOES.filter(d => !ehSecretaria() || S.pessoas.some(p => p.decisao === d));
+    const origens = Array.from(new Set(S.pessoas.map(p => p.etiqueta))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const sel = $('f-tag');
+    S.tag = opcoes(sel, [['', 'Todas as tags']].concat(marcou.map(d => ['m|' + d, DECISAO_CURTA[d]]), origens.map(o => ['o|' + o, o]),
+      nomesDeps(enc).filter(d => enc.some(p => p.depto === d)).map(d => ['d|' + d, d])), S.tag);
+    const f = $('filtro-tag');
+    f.classList.toggle('ativo', !!S.tag);
+    tx(f.querySelector('.filtro-val'), sel.selectedOptions[0].text);
+  }
   // o andamento dentro do departamento e a data em que a pessoa chegou lá (sem ela, vale a data da decisão)
   const integrada = p => p.fica !== 'Não' && !!p.depto && p.integrado === 'Sim';
   const aguarda = p => !p.integrado;
@@ -359,7 +391,8 @@
     return 'Chegou ' + (d <= 0 ? 'hoje' : d === 1 ? 'ontem' : 'há ' + d + ' dias');
   }
   function rotuloAcessivel(p) {
-    return [p.nome, textoDias(p), concluida(p) ? proximoTexto(p) : 'próximo passo: ' + proximoTexto(p),
+    const marcou = encaminhada(p) ? '' : (p.decisao ? 'marcou ' + (DECISAO_CURTA[p.decisao] || p.decisao) + ', ' : '') + 'lista ' + p.etiqueta;
+    return [p.nome, textoDias(p), marcou, concluida(p) ? proximoTexto(p) : 'próximo passo: ' + proximoTexto(p),
       p.fica === 'Sim' && p.depto && !concluida(p) ? 'departamento: ' + p.depto : '',
       !atende() ? '' : p.atendente ? 'atendimento com ' + p.atendente : semAtendente(p) ? 'sem ninguém atendendo' : ''].filter(Boolean).join(', ');
   }
@@ -405,7 +438,9 @@
       S.usuario = typeof r.eu.usuario === 'string' ? r.eu.usuario : '';
       S.admin = r.eu.admin === true;
       S.geral = S.admin || r.eu.geral === true;
-      S.depto = !S.geral && typeof r.eu.depto === 'string' ? limpar(r.eu.depto, 60) : '';
+      S.depto = !S.admin && typeof r.eu.depto === 'string' ? limpar(r.eu.depto, 60) : '';
+      S.mestre = r.eu.mestre === true;
+      if (S.admin) S.depsTodos = S.deps.slice();
       S.desde = Number(r.eu.desde) > 1.7e12 ? Number(r.eu.desde) : 0; // conta sem data certa: não mostra
     }
     ajustarAcesso();
@@ -414,11 +449,12 @@
   }
   // atendimento: Pessoas e Departamentos, sem o painel. Quem é de um departamento: só ele e os números dele
   const ABAS = ['pessoas', 'deps', 'painel'];
-  const minhasAbas = () => (S.admin ? ABAS : S.geral ? ['pessoas', 'deps'] : S.depto ? ['deps', 'painel'] : ['deps']);
+  const minhasAbas = () => (S.admin || ehSecretaria() || soEquipe() ? ABAS : S.geral ? ['pessoas', 'deps'] : S.depto ? ['deps', 'painel'] : ['deps']);
   function ajustarAcesso() {
     const abas = minhasAbas();
     if (abas.indexOf(S.aba) < 0) S.aba = abas[0];
-    if (S.admin) return; // só admin vê a equipe
+    if (soEquipe()) S.modo = 'equipe';
+    if (veEquipe()) return; // só admin vê a equipe
     S.modo = 'numeros';
     S.eq = null;
     S.acessoNovo = null;
@@ -429,6 +465,7 @@
   function erroRede() { const e = new Error('rede'); e.rede = true; return e; }
 
   async function api(corpo) {
+    if (S.como && corpo.como === undefined && COM_VISAO.indexOf(corpo.acao) >= 0) corpo = Object.assign({ como: S.como }, corpo);
     const ctrl = new AbortController();
     const relogio = setTimeout(() => ctrl.abort(), 30000);
     let r;
@@ -484,6 +521,10 @@
     S.eqDepNovo = '';
     S.acessoNovo = null;
     S.modo = 'numeros';
+    S.tag = '';
+    S.mestre = false;
+    S.como = '';
+    S.depsTodos = [];
     fecharDialogo();
   }
   function sessaoCaiu(msg) {
@@ -567,10 +608,11 @@
     try {
       const r = await api({ acao: 'dados', token: S.token, desde: S.versao });
       if (r.ok) {
-        const era = S.admin + '|' + S.geral;
+        const acesso = () => [S.admin, S.geral, S.depto, S.mestre].join('|');
+        const era = acesso();
         aplicarDados(r);
         atualizarEu();
-        if (r.igual !== true || era !== S.admin + '|' + S.geral) render(); else status();
+        if (r.igual !== true || era !== acesso()) render(); else status();
         if (manual) aviso('Lista atualizada');
       } else if (manual) {
         aviso(msgDe(r, 'Não deu para atualizar agora.'));
@@ -595,7 +637,8 @@
   /* ---------------- status e avisos ---------------- */
 
   function status(txt) {
-    const el = $(S.geral ? 'status' : 'deps-topo'); // o departamento tem o aviso no topo do próprio quadro
+    const meu = noMeuQuadro();
+    const el = $(meu ? 'deps-topo' : 'status'); // o departamento tem o aviso no topo do próprio quadro
     if (!S.geral && !S.depto) { tx(el, ''); return; }
     el.classList.toggle('alerta', !txt && S.offline);
     if (txt) { tx(el, txt); return; }
@@ -603,8 +646,8 @@
     if (S.offline) { tx(el, 'Sem conexão. As mudanças só são salvas com internet.'); return; }
     if (!S.ultima) { tx(el, ''); return; }
     const min = Math.floor((Date.now() - S.ultima) / 6e4);
-    const n = S.pessoas.length;
-    tx(el, n + (n === 1 ? ' pessoa' : ' pessoas') + ' · atualizado ' +
+    const n = meu ? S.pessoas.filter(daCasa).length : S.pessoas.length;
+    tx(el, (!meu && S.tag ? visiveis().length + ' de ' : '') + n + (n === 1 ? ' pessoa' : ' pessoas') + ' · atualizado ' +
       (min < 1 ? 'agora' : min === 1 ? 'há 1 minuto' : 'há ' + min + ' minutos'));
   }
 
@@ -628,9 +671,10 @@
     const q = semAcento(S.busca.trim());
     const qd = digitos(S.busca);
     return S.pessoas.filter(p => {
-      const f = atende() ? filtro || S.filtro : 'todos';
+      const f = atende() && !noMeuQuadro() ? filtro || S.filtro : 'todos';
       if (f === 'meus' && (!S.eu || p.atendente !== S.eu)) return false;
       if (f === 'livres' && !semAtendente(p)) return false;
+      if (S.tag && !noMeuQuadro() && !temTag(p, S.tag)) return false;
       if (q) {
         const nomeOk = semAcento(p.nome).indexOf(q) >= 0;
         const foneOk = qd.length >= 3 && p.fone.indexOf(qd) >= 0;
@@ -650,7 +694,7 @@
   function render() {
     if (document.body.dataset.tela !== 'app') return;
     ajustarAcesso();
-    const meuDep = !S.geral; // só o próprio departamento
+    const meuDep = !S.geral || ehSecretaria(); // só o próprio departamento
     const abas = minhasAbas();
     tx($('aba-deps').querySelector('.aba-rot'), meuDep ? 'Departamento' : 'Departamentos');
     const itens = document.querySelector('.abas-itens');
@@ -663,18 +707,22 @@
       b.tabIndex = S.aba === a ? 0 : -1;
       $('painel-' + a).hidden = S.aba !== a;
     });
+    tx($('aba-painel').querySelector('.aba-rot'), soEquipe() ? 'Equipe' : 'Painel');
+    $('aba-painel').querySelector('use').setAttribute('href', soEquipe() ? '#i-user-check' : '#i-chart-column');
+    $('visao').hidden = !S.como;
+    tx($('visao-nome'), S.como);
     $('tela-app').dataset.aba = S.aba;
     posicionarLente();
-    tx($('titulo'), S.aba === 'pessoas' ? 'Pessoas' : S.aba === 'painel' ? 'Painel' : meuDep ? S.depto || 'Departamento' : 'Departamentos');
+    tx($('titulo'), S.aba === 'pessoas' ? 'Pessoas' : S.aba === 'painel' ? soEquipe() ? 'Equipe' : 'Painel' : meuDep ? S.depto || 'Departamento' : 'Departamentos');
     $('ferramentas').hidden = S.aba !== 'pessoas' && !(S.depto && S.aba !== 'painel');
-    $('filtro-atend').hidden = !atende();
-    $('filtro-pessoa').hidden = !atende();
+    $('filtro-atend').hidden = !atende() || S.aba !== 'pessoas';
+    $('filtro-tag').hidden = S.aba !== 'pessoas';
+    $('filtro-pessoa').hidden = !atende() || meuDep;
     $('filtro-dep').hidden = meuDep;
-    $('painel-modo').hidden = S.aba !== 'painel' || meuDep;
+    $('painel-modo').hidden = S.aba !== 'painel' || !veEquipe() || soEquipe();
     $('filtros').hidden = S.aba !== 'painel' || S.modo === 'equipe';
-    S.variasFontes = new Set(S.pessoas.map(p => p.etiqueta)).size > 1;
     tx($('n-pessoas'), String(S.pessoas.length));
-    tx($('n-deps'), String(encaminhados().length));
+    tx($('n-deps'), String((meuDep ? S.pessoas.filter(daCasa) : encaminhados()).length));
     if (S.aba === 'pessoas') renderPessoas();
     else if (S.aba === 'deps') renderDeps();
     else renderPainel();
@@ -682,8 +730,7 @@
     status();
   }
 
-  // cartão do kanban: nome, próximo passo e planilha; embaixo, há quanto tempo e quem atende. O que a pessoa marcou
-  // no cadastro (membro, reconciliação...) fica só dentro da ficha
+  // cartão do kanban: nome, próximo passo e etiquetas; embaixo, há quanto tempo e quem atende
   // status: a primeira etiqueta do cartão (o departamento em Pessoas, o andamento em Departamentos)
   function cartao(p, sub, subClasse, status) {
     const minha = !!S.eu && p.atendente === S.eu;
@@ -693,13 +740,13 @@
         h('span', { text: minha ? 'Você' : curto(p.atendente) })])
       : semAtendente(p) ? h('span', { class: 'kc-quem livre' }, [icone('circle-user'), h('span', { text: 'Ninguém' })]) : null;
     const atraso = atrasado(p);
-    const origem = S.variasFontes ? h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta }) : null;
+    const tags = [status].concat(tagsCadastro(p)).filter(Boolean);
     return h('button', { type: 'button', class: 'kc', 'data-id': p.id, 'aria-label': rotuloAcessivel(p), 'aria-haspopup': 'dialog' }, [
       h('span', { class: 'kc-nome', text: p.nome }),
       h('span', { class: 'kc-sub' + (subClasse ? ' ' + subClasse : ''), text: sub }),
-      status || origem ? h('span', { class: 'kc-tags' }, [status || null, origem]) : null,
+      tags.length ? h('span', { class: 'kc-tags' }, tags) : null,
       h('span', { class: 'kc-pe' }, [
-        p.quando ? h('span', { class: 'kc-dias' + (atraso ? ' atraso' : '') }, [icone(atraso ? 'triangle-alert' : 'clock'), h('span', { text: S.geral ? textoDias(p) : 'Decidiu ' + textoDias(p) })]) : h('span'),
+        p.quando ? h('span', { class: 'kc-dias' + (atraso ? ' atraso' : '') }, [icone(atraso ? 'triangle-alert' : 'clock'), h('span', { text: noMeuQuadro() ? 'Decidiu ' + textoDias(p) : textoDias(p) })]) : h('span'),
         quem,
       ]),
     ]);
@@ -774,6 +821,7 @@
   }
 
   function renderPessoas() {
+    prepararTags();
     document.querySelectorAll('[data-filtro]').forEach(b => {
       b.setAttribute('aria-pressed', String(b.dataset.filtro === S.filtro));
       const n = b.querySelector('.n');
@@ -787,8 +835,12 @@
       vazio.hidden = false;
       if (S.busca.trim()) {
         vazio.replaceChildren(icone('search'), h('h2', { text: 'Ninguém encontrado' }),
-          h('p', { text: 'Nenhum nome ou telefone com “' + S.busca.trim() + '”.' }),
-          h('button', { type: 'button', class: 'btn-sec', 'data-acao': 'limpar-filtros', text: 'Limpar a busca' }));
+          h('p', { text: 'Nenhum nome ou telefone com “' + S.busca.trim() + '”' + (S.tag ? ' nesta tag.' : '.') }),
+          h('button', { type: 'button', class: 'btn-sec', 'data-acao': 'limpar-filtros', text: S.tag ? 'Limpar a busca e a tag' : 'Limpar a busca' }));
+      } else if (S.tag) {
+        vazio.replaceChildren(icone('tag'), h('h2', { text: 'Ninguém com esta tag' }),
+          h('p', { text: 'Nenhuma pessoa ' + (S.filtro === 'meus' ? 'com você ' : S.filtro === 'livres' ? 'sem atendente ' : '') + 'tem a tag ' + $('f-tag').selectedOptions[0].text + '.' }),
+          h('button', { type: 'button', class: 'btn-sec', 'data-acao': 'limpar-filtros', text: 'Ver todos' }));
       } else {
         vazio.replaceChildren(icone('user-check'), h('h2', { text: S.filtro === 'meus' ? 'Ninguém com você' : 'Todo mundo tem alguém' }),
           h('p', { text: S.filtro === 'meus' ? 'Abra uma pessoa e toque em "Iniciar o atendimento" ou "Continuar o atendimento".' : 'Todas as pessoas já têm alguém da equipe atendendo.' }),
@@ -803,7 +855,7 @@
       const pronto = p => et.k === 'dep' && integrada(p) && (concluida(p) || soVer(p));
       const cartoes = doGrupo.map(p => pronto(p) ? cartao(p, 'Integrado', 'feito', tagDepto(p)) : cartao(p, proximoTexto(p), '', tagDepto(p)));
       quadro.append(coluna(et.k, et.nome, iconeEtapa(et.k), cartoes,
-        et.vazia || 'Ninguém nesta etapa'));
+        (!S.tag && !ehSecretaria() && et.vazia) || 'Ninguém nesta etapa'));
     });
     montarQuadro(el, quadro, 'pessoas');
   }
@@ -814,8 +866,8 @@
     const vazio = (ic, tit, txt, rot, acao) => el.replaceChildren(h('div', { class: 'vazio' }, [
       icone(ic), h('h2', { text: tit }), h('p', { text: txt }), rot ? h('button', { type: 'button', class: 'btn-sec', 'data-acao': acao, text: rot }) : null]));
     if (!S.depto) { vazio('building-2', 'Falta escolher o seu departamento', 'Peça a um admin do DIM para escolher. Depois, toque em Atualizar.', 'Atualizar', 'atualizar'); return; }
-    if (!S.pessoas.length) { vazio('users', 'Ninguém por aqui ainda', 'Quando o DIM encaminhar alguém para este departamento, a pessoa aparece aqui.'); return; }
-    const lista = visiveis();
+    if (!S.pessoas.some(daCasa)) { vazio('users', 'Ninguém por aqui ainda', 'Quando o DIM encaminhar alguém para este departamento, a pessoa aparece aqui.'); return; }
+    const lista = visiveis().filter(daCasa);
     if (!lista.length) { vazio('search', 'Ninguém encontrado', 'Nenhum nome ou telefone com “' + S.busca.trim() + '”.', 'Limpar a busca', 'limpar-filtros'); return; }
     // primeiro quem ainda está sem quem recebeu; depois, quem chegou há mais tempo
     const antes = (a, b) => (a.resp ? 1 : 0) - (b.resp ? 1 : 0) || (chegada(a) || 0) - (chegada(b) || 0) || porNome(a, b);
@@ -831,7 +883,7 @@
   function renderDeps() {
     const enc = encaminhados();
     $('d-exportar').hidden = !S.admin || !enc.length;
-    if (!S.geral) { renderMeuDep(); return; }
+    if (noMeuQuadro()) { renderMeuDep(); return; }
     const semResp = enc.filter(p => aguarda(p) && !p.resp).length;
     const esperando = enc.filter(aguarda).length;
     const prontos = enc.filter(integrada).length;
@@ -955,8 +1007,8 @@
       h('p', { class: 'pessoa-meta' }, [tagDepto(p), h('span', { class: 'tag tag-origem', title: p.origem, text: p.etiqueta })]),
       p.decisao ? h('p', { class: 'pessoa-cadastro' }, ['Cadastro inicial: ', h('b', { text: p.decisao })]) : null,
       p.quando ? h('p', { class: 'pessoa-data', text: (p.decisao === VISITA ? 'Visitou em ' : 'Decidiu em ') + dataBr(p.quando) + ' · ' + textoDias(p) }) : null,
-      S.geral && p.adicionado ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No sistema desde ' + dataBr(p.adicionado) }) : null,
-      !S.geral && p.deptoEm ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No departamento desde ' + dataBr(p.deptoEm) }) : null,
+      !daCasa(p) && p.adicionado ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No sistema desde ' + dataBr(p.adicionado) }) : null,
+      daCasa(p) && p.deptoEm ? h('p', { class: p.quando ? 'pessoa-desde' : 'pessoa-data', text: 'No departamento desde ' + dataBr(p.deptoEm) }) : null,
       p.naPlanilha ? null : h('p', { class: 'pessoa-fora', text: 'Esta linha saiu da planilha. A cópia continua guardada no sistema.' }),
       p.whats ? h('p', { class: 'pessoa-fone', text: p.whats }) : null,
       p.editado ? h('p', { class: 'pessoa-editado', text: textoEditado(p.editado) }) : null,
@@ -994,7 +1046,7 @@
       return li;
     };
     // no departamento, quem recebeu a pessoa abre a ficha
-    if (!S.geral && p.resp) corpo.append(h('ol', { class: 'g passos g-recebeu' }, linhaPasso('resp')));
+    if (daCasa(p) && p.resp) corpo.append(h('ol', { class: 'g passos g-recebeu' }, linhaPasso('resp')));
     if (prox && ver) {
       corpo.append(h('section', { class: 'proximo so-ver', 'aria-label': 'Só para visualizar' }, [
         h('p', { class: 'proximo-rot' }, [icone('eye'), 'Só para visualizar']),
@@ -1088,10 +1140,10 @@
 
     // enquanto a integração é a pergunta da vez, o porquê já aparece lá em cima
     const visivel = k => { const q = PASSOS.find(x => x.k === k); return (!q.se || q.se(p)) && !(k === 'opiniao' && prox === 'integrado' && !ver); };
-    const grupo = (tit, ks) => { if (ks.length) corpo.append(h('h3', { class: 'g-rot', text: tit }), h('ol', { class: 'g passos' }, ks.map(k => linhaPasso(k, ver || (!S.geral && DEPTO_MUDA.indexOf(k) < 0))))); };
+    const grupo = (tit, ks) => { if (ks.length) corpo.append(h('h3', { class: 'g-rot', text: tit }), h('ol', { class: 'g passos' }, ks.map(k => linhaPasso(k, ver || (daCasa(p) && DEPTO_MUDA.indexOf(k) < 0))))); };
     // no departamento, tudo o que já foi respondido vem antes das observações. As duas respostas dele só entram aqui
     // depois de prontas, para poder mudar; até lá, estão no próximo passo
-    if (!S.geral) {
+    if (daCasa(p)) {
       if (!prox) grupo('No departamento', PASSOS_DEPTO.filter(visivel));
       grupo('Respostas anteriores', ANTERIORES.filter(visivel));
     }
@@ -1113,9 +1165,9 @@
         ]),
       ]));
 
-    if (S.geral) grupo('Jornada', PASSOS.map(q => q.k).filter(visivel));
+    if (!daCasa(p)) grupo('Jornada', PASSOS.map(q => q.k).filter(visivel));
     // jornada: as perguntas do acompanhamento, com a resposta à direita. O atendimento fecha a ficha: tudo o mais vem antes
-    if (atende() && (p.atendente || !ver)) corpo.append(...atendimento);
+    if (atende() && !daCasa(p) && (p.atendente || !ver)) corpo.append(...atendimento);
     if (p.atualizado) corpo.append(h('p', { class: 'ficha-rodape', text: 'Última mudança: ' + p.atualizado }));
     // apagar fica por último, longe do resto, e só para admin (vai para a lixeira)
     if (S.admin) {
@@ -1136,6 +1188,7 @@
   // corrige nome, WhatsApp e decisão. Vale para toda a equipe; a planilha continua como está
   function editarDados(p) {
     const c = p.cru;
+    const fixaDecisao = ehSecretaria() && !daCasa(p); // é a decisão que põe a pessoa na lista da Secretaria: ela não muda
     const ops = DECISOES.slice();
     if (c.decisao && ops.indexOf(c.decisao) < 0) ops.push(c.decisao);
     dialogo({
@@ -1144,9 +1197,10 @@
       campos: [
         { k: 'nome', rot: 'Nome e sobrenome', tipo: 'text', valor: c.nome, max: 80 },
         { k: 'whats', rot: 'WhatsApp', tipo: 'text', valor: c.whats, max: 20, modo: 'tel', cap: 'off', mascara: 'fone', dica: '(11) 91234-5678' },
-        { k: 'decisao', rot: 'Decisão', tipo: 'escolha', valor: c.decisao, opcoes: ops.map(v => ({ v, t: DECISAO_CURTA[v] || v })) },
-      ],
+        fixaDecisao ? null : { k: 'decisao', rot: 'Decisão', tipo: 'escolha', valor: c.decisao, opcoes: ops.map(v => ({ v, t: DECISAO_CURTA[v] || v })) },
+      ].filter(Boolean),
       validar: v => {
+        if (fixaDecisao) v[2] = c.decisao;
         const nome = limpar(v[0], 80);
         if (nome !== c.nome && (nome.split(' ').length < 2 || !/\p{L}/u.test(nome))) return ['Escreva o nome e o sobrenome.', 'nome'];
         if (v[1] !== c.whats && v[1]) {
@@ -1154,7 +1208,7 @@
           if (d.length > 11 && d.indexOf('55') === 0) d = d.slice(2);
           if (!/^[1-9][1-9]\d{8,9}$/.test(d)) return ['Confira o WhatsApp: DDD e número, como (11) 91234-5678.', 'whats'];
         }
-        if (!v[2]) return ['Escolha a decisão.', 'decisao'];
+        if (!v[2] && !fixaDecisao) return ['Escolha a decisão.', 'decisao'];
         if (nome === c.nome && v[1] === c.whats && v[2] === c.decisao) return ['Nenhum dado mudou. Corrija o que precisar ou toque em Cancelar.', 'nome'];
         return '';
       },
@@ -1375,8 +1429,9 @@
   function abrirMenu() {
     const m = $('menu-eu');
     m.replaceChildren(
-      h('p', { class: 'menu-quem' }, ['Você é', h('b', { text: S.eu || 'Equipe do DIM' }), S.usuario ? h('span', { class: 'menu-usuario', text: S.usuario + (S.admin ? ' · admin' : S.geral ? ' · atendimento' : S.depto ? ' · ' + S.depto : '') }) : null]),
+      h('p', { class: 'menu-quem' }, ['Você é', h('b', { text: S.eu || 'Equipe do DIM' }), S.usuario ? h('span', { class: 'menu-usuario', text: S.usuario + (S.admin || S.mestre ? ' · admin' : S.depto ? ' · ' + S.depto : S.geral ? ' · atendimento' : '') }) : null]),
       h('button', { type: 'button', 'data-menu': 'perfil' }, [icone('circle-user'), 'Meu perfil']),
+      S.mestre ? h('button', { type: 'button', 'data-menu': 'visao' }, [icone('eye'), S.como ? 'Trocar a visualização' : 'Ver como outro acesso']) : '',
       h('a', { href: '/DIM-Instrucoes/' }, [icone('list-checks'), 'Como usar o sistema']),
       h('button', { type: 'button', 'data-menu': 'senha' }, [icone('key-round'), 'Trocar minha senha']),
       h('button', { type: 'button', 'data-menu': 'sair', class: 'perigo' }, [icone('log-out'), 'Sair deste aparelho']));
@@ -1405,7 +1460,7 @@
         h('span', { class: 'av av-perfil', 'aria-hidden': 'true', text: iniciais(S.eu) }),
         h('div', { class: 'perfil-nome' }, [
           h('p', { class: 'perfil-n', text: S.eu }),
-          h('p', { class: 'perfil-papel', text: S.admin ? 'Admin do DIM' : S.geral ? 'Atendimento do DIM' : S.depto || 'Sem departamento ainda' }),
+          h('p', { class: 'perfil-papel', text: S.admin || S.mestre ? 'Admin do DIM' : S.depto || (S.geral ? 'Atendimento do DIM' : 'Sem departamento ainda') }),
         ]),
       ]),
       h('dl', { class: 'perfil-dados' }, [
@@ -1437,6 +1492,59 @@
         recarregar(false);
       },
     });
+  }
+
+  // trocar a visualização: espera o que estiver salvando, busca a lista do acesso escolhido e começa a tela do zero.
+  // Sair da conta ou abrir a página de novo volta para a visão de admin
+  async function pedirVisao(como) {
+    while (S.carregando || S.pendentes) await new Promise(ok => setTimeout(ok, 80));
+    S.carregando = true;
+    try {
+      const r = await api({ acao: 'dados', token: S.token, como });
+      if (!r.ok) return r;
+      fecharFicha(true);
+      S.como = como;
+      S.filtro = 'todos';
+      S.tag = '';
+      S.busca = '';
+      $('busca').value = '';
+      S.painel = Object.assign({}, PAINEL_PADRAO);
+      S.modo = 'numeros';
+      S.rolagem = {};
+      relatorio = null;
+      aplicarDados(r);
+      S.aba = minhasAbas()[0];
+      render();
+      document.querySelector('.conteudo').scrollTop = 0;
+      window.scrollTo(0, 0);
+      return r;
+    } finally {
+      S.carregando = false;
+    }
+  }
+  const MINHA_VISAO = 'minha';
+  function escolherVisao(volta) {
+    if (!S.mestre) return;
+    const agora = S.como || MINHA_VISAO;
+    dialogo({
+      tit: 'Ver como outro acesso', sim: 'Ver assim', volta,
+      txt: 'O sistema aparece como aparece para quem tem esse acesso. O que você mudar nas fichas vale de verdade, no seu nome.',
+      campos: [{ k: 'visao', rot: 'Visualização', tipo: 'escolha', valor: agora, opcoes: [{ v: MINHA_VISAO, t: 'Minha visão' }].concat(acessos().map(d => ({ v: d, t: d }))) }],
+      validar: v => (!v[0] ? ['Escolha uma visualização.', 'visao'] : v[0] === agora ? ['Você já está vendo assim. Escolha outra ou toque em Cancelar.', 'visao'] : ''),
+      acao: v => pedirVisao(v[0] === MINHA_VISAO ? '' : v[0]),
+      feito: () => { aviso(S.como ? 'Agora você vê como ' + S.como : 'De volta à sua visão'); focarDepois('btn-eu'); },
+    });
+  }
+  async function voltarVisao() {
+    const b = $('visao-sair');
+    if (b.disabled) return;
+    b.disabled = true;
+    try {
+      const r = await pedirVisao('');
+      aviso(r.ok ? 'De volta à sua visão' : msgDe(r, 'Não deu certo. Tente de novo.'));
+      if (r.ok) focarDepois('btn-eu');
+    } catch (e) { if (!e.sessao) aviso('Sem conexão. Confira a internet e tente de novo.'); }
+    b.disabled = false;
   }
 
   function sair() {
@@ -1514,10 +1622,120 @@
   // o departamento do painel: o de quem está usando, ou o que o admin escolheu no filtro ('' = painel geral)
   const depDoPainel = () => (S.admin ? (S.painel.dep === SEM_DEP ? '' : S.painel.dep) : S.depto);
 
-  function filtradas(per) {
+  /* início do culto e apelo: muita gente preenche quando chega e, depois de uma pausa, mais alguns preenchem na hora do apelo.
+     A maior pausa separa os dois. À noite, ela começa depois das 18h e o apelo, entre 20h e 22h45; de manhã, o apelo vem pelo
+     menos 75 minutos depois do primeiro preenchimento. Noite sem pausa clara usa o horário de costume dos outros cultos */
+  const MIN = 6e4;
+  const HORA = 36e5;
+  const PAUSA = 20 * MIN;
+  const COSTUME = 20 * HORA + 35 * MIN; // como foi em 01/01/2027, enquanto não há outro culto para comparar
+  const MOMENTO = { ini: 'Início do culto', ape: 'Hora do apelo' };
+  const horaMin = ms => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const diaCulto = ms => diaIni(ms - 4 * HORA).getTime(); // a madrugada ainda é do culto da noite
+  const daNoite = ms => ms >= diaCulto(ms) + 15 * HORA;
+  const chaveCulto = ms => diaCulto(ms) + (daNoite(ms) ? 1 : 0);
+  let cultosLidos = { de: null, n: -1, M: null };
+  function cultos() {
+    if (cultosLidos.de === S.pessoas && cultosLidos.n === S.pessoas.length) return cultosLidos.M;
+    const M = new Map();
+    S.pessoas.forEach(p => {
+      if (!p.quando) return;
+      const k = chaveCulto(p.quando);
+      if (!M.has(k)) M.set(k, { dia: diaCulto(p.quando), noite: daNoite(p.quando), t: [], corte: 0, costume: false });
+      M.get(k).t.push(p.quando);
+    });
+    M.forEach(c => {
+      c.t.sort((a, b) => a - b);
+      if (!c.noite && c.t.length < 10) return; // poucos preenchimentos espalhados pela manhã não são um culto
+      const de = c.noite ? c.dia + 20 * HORA : c.t[0] + 75 * MIN;
+      const ate = c.noite ? c.dia + 22.75 * HORA : Infinity;
+      let maior = PAUSA;
+      for (let i = 1; i < c.t.length; i++) {
+        const a = c.t[i - 1];
+        const b = c.t[i];
+        if (b < de || b > ate || (c.noite && a < c.dia + 18 * HORA) || b - a < maior) continue;
+        maior = b - a;
+        c.corte = Math.round((a + b) / 2 / MIN) * MIN;
+      }
+    });
+    const horas = Array.from(M.values()).filter(c => c.noite && c.corte).map(c => c.corte - c.dia).sort((a, b) => a - b);
+    const costume = horas.length ? horas[Math.floor(horas.length / 2)] : COSTUME;
+    M.forEach(c => { if (!c.corte) { c.corte = c.noite ? c.dia + costume : Infinity; c.costume = c.noite; } });
+    cultosLidos = { de: S.pessoas, n: S.pessoas.length, M };
+    return M;
+  }
+  const momento = p => (!p.quando ? '' : p.quando >= cultos().get(chaveCulto(p.quando)).corte ? 'ape' : 'ini');
+
+  // quantos preenchimentos em cada momento, por horário e por decisão. F: as pessoas do painel, sem o filtro de momento
+  function cardCulto(F) {
+    const C = F.filter(p => p.quando);
+    if (!C.length) return null;
+    const L = { ini: C.filter(p => momento(p) === 'ini'), ape: C.filter(p => momento(p) === 'ape') };
+    const chaves = Array.from(new Set(C.map(p => chaveCulto(p.quando)))).sort((a, b) => a - b);
+    const faixa = G => {
+      if (chaves.length > 1 || !G.length) return '';
+      const a = horaMin(G.reduce((m, p) => Math.min(m, p.quando), Infinity));
+      const b = horaMin(G.reduce((m, p) => Math.max(m, p.quando), 0));
+      return a === b ? 'às ' + a : a + ' às ' + b;
+    };
+    const topo = numeros([
+      { rot: 'Geral', n: C.length, sub: chaves.length > 1 ? 'em ' + fmt(chaves.length) + ' cultos' : 'o culto inteiro', sub2: faixa(C) },
+      { rot: MOMENTO.ini, n: L.ini.length, sub: pct(L.ini.length, C.length) + '%', sub2: faixa(L.ini), cor: '-ini' },
+      { rot: MOMENTO.ape, n: L.ape.length, sub: pct(L.ape.length, C.length) + '%', sub2: faixa(L.ape), cor: '-ape' },
+    ], 'nums-3');
+    // preenchimentos por horário do dia (com mais de um culto, soma todos)
+    const mins = C.map(p => Math.floor((p.quando - diaCulto(p.quando)) / MIN));
+    const min = Math.min.apply(null, mins);
+    const max = Math.max.apply(null, mins);
+    const passo = [10, 15, 20, 30].find(s => (max - min) / s <= 30) || 60;
+    const inicio = Math.floor(min / passo) * passo;
+    const cadaHora = max - min <= 7 * 60 ? 1 : max - min <= 14 * 60 ? 2 : 4;
+    const hora = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+    const baldes = [];
+    for (let m = inicio; m <= max; m += passo) baldes.push({ m, n: 0, a: 0 });
+    C.forEach((p, i) => { const b = baldes[Math.floor((mins[i] - inicio) / passo)]; b.n++; if (momento(p) === 'ape') b.a++; });
+    baldes.forEach(b => {
+      b.ini = b.n ? Math.round((b.n - b.a) * 100 / b.n) : 100;
+      b.longo = 'das ' + hora(b.m) + ' às ' + hora(b.m + passo) + (!b.a ? '' : b.a === b.n ? ', no apelo' : ', ' + fmt(b.a) + ' no apelo');
+      b.marca = b.m % (60 * cadaHora) === 0;
+      b.rot = (Math.floor(b.m / 60) % 24) + 'h';
+    });
+    const dec = S.painel.dec ? [] : DECISOES.map(d => {
+      const n = G => G.filter(p => p.decisao === d).length;
+      return [DECISAO_CURTA[d], n(C), n(L.ini), n(L.ape)];
+    });
+    const M = cultos();
+    const porCulto = chaves.map(k => {
+      const c = M.get(k);
+      const dois = chaves.indexOf(c.noite ? k - 1 : k + 1) >= 0; // dia com culto de manhã e à noite
+      const n = G => G.filter(p => chaveCulto(p.quando) === k).length;
+      return [dataBr(c.dia) + (dois ? c.noite ? ', à noite' : ', de manhã' : ''), n(L.ini), n(L.ape), c.corte === Infinity ? 'sem apelo' : horaMin(c.corte) + (c.costume ? ', de costume' : '')];
+    });
+    const cabCulto = ['Culto', 'Início', 'Apelo', 'Divisão'];
+    return {
+      card: card('Início do culto e apelo', 'Quantas pessoas preencheram em cada momento', h('div', null, [
+        topo,
+        h('h3', { class: 'card-sec', text: 'Preenchimentos por horário' }),
+        colunas({ modo: 'hora', baldes }, 'pessoa', 'pessoas', 'Preenchimentos'),
+        !dec.length ? null : h('h3', { class: 'card-sec', text: 'O que marcaram em cada momento' }),
+        !dec.length ? null : tabela(['Decisão', 'Geral', 'Início', 'Apelo'], dec.map(l => l.map((c, i) => (i ? fmt(c) : c)))),
+      ]), {
+        id: 'c-culto', largo: true,
+        nota: 'A maior pausa entre os preenchimentos separa o início do apelo. Noite sem pausa clara usa o horário de costume.',
+        tabela: tabela(cabCulto, porCulto.map(l => [l[0], fmt(l[1]), fmt(l[2]), l[3]])),
+      }),
+      tabelas: [
+        { tit: 'Início do culto e apelo', cab: ['Decisão', 'Geral', MOMENTO.ini, MOMENTO.ape], linhas: dec.concat([['Total', C.length, L.ini.length, L.ape.length]]) },
+        { tit: 'Por culto', cab: cabCulto, linhas: porCulto },
+      ],
+    };
+  }
+
+  function filtradas(per, semMomento) {
     const P = S.painel;
     return S.pessoas.filter(p => {
       if (!noPeriodo(p.quando, per)) return false;
+      if (P.mom && !semMomento && momento(p) !== P.mom) return false;
       if (P.pessoa === NINGUEM ? !semAtendente(p) : P.pessoa && p.atendente !== P.pessoa) return false;
       if (P.dec && p.decisao !== P.dec) return false;
       if (P.dep === SEM_DEP ? encaminhada(p) : P.dep && p.depto !== P.dep) return false;
@@ -1544,7 +1762,10 @@
   }
   function prepararFiltros() {
     const P = S.painel;
-    if (!atende()) P.pessoa = '';
+    if (!atende() || S.depto) P.pessoa = '';
+    $('filtro-mom').hidden = !S.admin; // só quem vê todo mundo sabe onde está a pausa
+    if (!S.admin) P.mom = '';
+    P.mom = opcoes($('f-mom'), [['', 'Geral do culto'], ['ini', MOMENTO.ini], ['ape', MOMENTO.ape]], P.mom);
     P.pessoa = opcoes($('f-pessoa'), [['', 'Toda a equipe']].concat(equipePainel().map(n => [n, n]), [[NINGUEM, 'Sem atendente']]), P.pessoa);
     P.dec = opcoes($('f-dec'), [['', 'Todas as decisões']].concat(DECISOES.map(d => [d, DECISAO_CURTA[d]])), P.dec);
     P.dep = opcoes($('f-dep'), [['', 'Todos os departamentos']].concat(depsPainel().map(n => [n, n]), [[SEM_DEP, 'Sem departamento ainda']]), P.dep);
@@ -1556,8 +1777,8 @@
     $('f-de').max = hoje;
     $('f-ate').max = hoje;
     if (!S.admin) P.dep = ''; // o departamento de quem não é admin vem da conta, não do filtro
-    $('f-limpar').hidden = P.periodo === 'tudo' && !P.pessoa && !P.dec && !P.dep;
-    [['f-periodo', P.periodo !== 'tudo'], ['f-pessoa', !!P.pessoa], ['f-dec', !!P.dec], ['f-dep', !!P.dep]].forEach(x => {
+    $('f-limpar').hidden = P.periodo === 'tudo' && !P.mom && !P.pessoa && !P.dec && !P.dep;
+    [['f-periodo', P.periodo !== 'tudo'], ['f-mom', !!P.mom], ['f-pessoa', !!P.pessoa], ['f-dec', !!P.dec], ['f-dep', !!P.dep]].forEach(x => {
       const sel = $(x[0]);
       const f = sel.closest('.filtro');
       f.classList.toggle('ativo', x[1]);
@@ -1667,14 +1888,15 @@
     }));
     const area = h('div', { class: 'col-area' }, B.map((b, i) => {
       const c = h('div', { class: 'col', 'data-dica': b.longo + ': ' + plural(b.n, um, varios) }, [
-        h('span', { class: 'col-b' + (b.n ? '' : ' zero') }),
+        h('span', { class: 'col-b' + (b.n ? '' : ' zero') + (b.ini == null ? '' : ' culto') }),
         i === pico && b.n ? h('span', { class: 'col-pico', text: fmt(b.n) }) : null,
-        i % cada === 0 || i === B.length - 1 && B.length <= 7 ? h('span', { class: 'col-x', text: b.rot }) : null,
+        (b.marca != null ? b.marca : i % cada === 0 || i === B.length - 1 && B.length <= 7) ? h('span', { class: 'col-x', text: b.rot }) : null,
       ]);
       c.style.setProperty('--h', (b.n * 100 / topo) + '%');
+      if (b.ini != null) c.style.setProperty('--ini', b.ini + '%');
       return c;
     }));
-    const nome = { dia: 'por dia', semana: 'por semana', mes: 'por mês' }[serie.modo];
+    const nome = { dia: 'por dia', semana: 'por semana', mes: 'por mês', hora: 'por horário' }[serie.modo];
     return h('div', {
       class: 'colunas', role: 'img',
       'aria-label': tit + ' ' + nome + ', o maior número foi ' + fmt(B[pico].n) + ' em ' + B[pico].longo + '. Os números estão em Ver em tabela.',
@@ -1712,6 +1934,7 @@
       h('span', { class: 'dado-rot' }, [x.cor == null ? null : h('span', { class: 'sw dc' + x.cor, 'aria-hidden': 'true' }), h('span', { text: x.rot })]),
       h('b', { class: 'dado-v', text: fmt(x.n) }),
       h('span', { class: 'dado-sub', text: x.sub }),
+      x.sub2 ? h('span', { class: 'dado-sub', text: x.sub2 }) : null,
     ])));
   }
   // decisões: quantas pessoas marcaram cada uma, em número, e a barra que compara as quatro
@@ -1769,12 +1992,13 @@
   function renderPainelDep(dep, per) {
     const todos = S.pessoas.filter(p => encaminhada(p) && p.depto === dep);
     const dec = S.painel.dec;
-    const F = todos.filter(p => noPeriodo(chegada(p), per) && (!dec || p.decisao === dec));
+    const mom = S.painel.mom;
+    const F = todos.filter(p => noPeriodo(chegada(p), per) && (!dec || p.decisao === dec) && (!mom || momento(p) === mom));
     const total = F.length;
     const m = $('metricas');
     relatorio = null;
     $('f-exportar').hidden = !total;
-    resumoPainel(dep + ' · ' + plural(total, 'pessoa', 'pessoas') + (S.painel.periodo === 'tudo' ? '' : ' no período') + (dec ? ' · ' + DECISAO_CURTA[dec] : ''));
+    resumoPainel(dep + ' · ' + plural(total, 'pessoa', 'pessoas') + (S.painel.periodo === 'tudo' ? '' : ' no período') + (mom ? ' · ' + MOMENTO[mom] : '') + (dec ? ' · ' + DECISAO_CURTA[dec] : ''));
     const integ = F.filter(integrada).length;
     const semResp = F.filter(p => !p.resp).length;
     const espera = F.filter(aguarda).length;
@@ -1789,7 +2013,7 @@
       m.replaceChildren(kpis, h('div', { class: 'vazio' }, [
         icone('chart-column'),
         h('h2', { text: todos.length ? 'Ninguém com esses filtros' : 'Ninguém neste departamento ainda' }),
-        h('p', { text: todos.length ? 'Mude o período ou a decisão para ver os números.' : 'Quando o DIM encaminhar alguém, os números aparecem aqui.' }),
+        h('p', { text: todos.length ? S.admin ? 'Mude o período, o momento do culto ou a decisão para ver os números.' : 'Mude o período ou a decisão para ver os números.' : 'Quando o DIM encaminhar alguém, os números aparecem aqui.' }),
         todos.length ? h('button', { type: 'button', class: 'btn-sec', 'data-acao': 'limpar-painel', text: 'Limpar filtros' }) : null,
       ]));
       return;
@@ -1822,7 +2046,7 @@
     });
     m.replaceChildren(kpis, h('div', { class: 'cards' }, [tipo && tipo.card, cPassos, tempo.card, membros.card, cReceb]));
     relatorio = {
-      nome: dep + (dec ? ', ' + DECISAO_CURTA[dec] : ''), per: per, total: total, pessoas: F.slice().sort(porChegada),
+      nome: dep + (mom ? ', ' + MOMENTO[mom] : '') + (dec ? ', ' + DECISAO_CURTA[dec] : ''), per: per, total: total, pessoas: F.slice().sort(porChegada),
       tabelas: [
         { tit: 'Resumo', cab: ['Indicador', 'Pessoas', '% dos encaminhados'], linhas: [
           ['Encaminhados ao departamento', total, { pct: 1 }], ['Integrados', integ, { pct: integ / total }],
@@ -1868,7 +2092,7 @@
       linhas.push([], [cel(t.tit, 'secao')], t.cab.map((c, i) => ({ v: c, e: i ? 'cabnum' : 'cab' })));
       t.linhas.forEach(l => linhas.push(l.map(c => cel(c))));
     });
-    const folhas = [{ nome: 'Resumo', larguras: [38, 14, 20], linhas }];
+    const folhas = [{ nome: 'Resumo', larguras: [38, 16, 20, 20], linhas }];
     if (R.pessoas) {
       const t = tabelaDep(R.pessoas, true);
       folhas.push({ nome: 'Pessoas', larguras: t.larguras, congelar: 1, filtro: true, linhas: [t.cab].concat(t.linhas) });
@@ -1933,14 +2157,14 @@
 
   // as mesmas pessoas em lista, uma por linha, com todas as respostas e filtro em cada coluna
   function folhaPessoas(gente) {
-    const cab = [['Nome', 30], ['WhatsApp', 18], ['Decisão', 17], ['Data da decisão', 13], ['Etapa', 27], ['Boas-vindas', 13], ['Respondeu', 12], ['Vai ficar', 10],
+    const cab = [['Nome', 30], ['WhatsApp', 18], ['Decisão', 17], ['Data da decisão', 13], ['Horário', 10], ['Momento do culto', 18], ['Etapa', 27], ['Boas-vindas', 13], ['Respondeu', 12], ['Vai ficar', 10],
       ['Batizado', 11], ['Precisa do discipulado', 14], ['Membro da AD Brás', 13], ['Departamento', 22], ['Quem recebeu', 24], ['Integração', 22], ['Por quê (integração)', 40], ['Por que não vai ficar', 34], ['Onde mora', 24], ['Para qual igreja vai', 26], ['Observações', 44], ['Lista', 26]];
     return {
       nome: 'Lista completa', larguras: cab.map(c => c[1]), congelar: 1, filtro: true,
       linhas: [cab.map(c => cel(c[0], 'cab'))].concat(gente.map(p => {
         const fica = p.fica === 'Sim';
         const nao = p.fica === 'Não';
-        return [cel(p.nome, 'longo'), cel(p.whats), cel(DECISAO_CURTA[p.decisao] || p.decisao), celData(p.quando), cel(nomeEtapa(etapa(p)), 'longo'),
+        return [cel(p.nome, 'longo'), cel(p.whats), cel(DECISAO_CURTA[p.decisao] || p.decisao), celData(p.quando), cel(p.quando ? horaMin(p.quando) : ''), cel(MOMENTO[momento(p)] || ''), cel(nomeEtapa(etapa(p)), 'longo'),
           cel(p.boas), cel(p.resposta), cel(p.fica), cel(fica ? p.batizado : ''), cel(fica && p.decisao === RECONCILIOU ? p.discipulado : ''), cel(fica ? p.membro : ''), cel(fica ? p.depto : ''), cel(fica ? p.resp : '', 'longo'), cel(fica && p.depto ? situacaoDep(p) : ''), cel(fica ? p.opiniao : '', 'longo'),
           cel(nao ? p.motivo : '', 'longo'), cel(nao ? p.mora : '', 'longo'), cel(nao ? p.igreja : '', 'longo'), cel(p.obs, 'longo'), cel(p.origem, 'longo')];
       })),
@@ -1995,7 +2219,7 @@
     const P = S.painel;
     relatorio = null;
     $('f-exportar').hidden = !total;
-    const filtrando = P.periodo !== 'tudo' || !!P.pessoa || !!P.dec || !!P.dep;
+    const filtrando = P.periodo !== 'tudo' || !!P.mom || !!P.pessoa || !!P.dec || !!P.dep;
     resumoPainel((filtrando ? 'Com os filtros: ' + plural(total, 'pessoa', 'pessoas') + ' de ' + fmt(S.pessoas.length)
         : plural(total, 'pessoa', 'pessoas') + ' no sistema'));
 
@@ -2015,7 +2239,7 @@
       m.replaceChildren(kpis, h('div', { class: 'vazio' }, [
         icone('chart-column'),
         h('h2', { text: S.pessoas.length ? 'Nada com esses filtros' : 'Ainda não há ninguém' }),
-        h('p', { text: S.pessoas.length ? ATENDIMENTO ? 'Mude o período, a pessoa, a decisão ou o departamento.' : 'Mude o período, a decisão ou o departamento.' : 'Quando alguém preencher a página, os números aparecem aqui.' }),
+        h('p', { text: S.pessoas.length ? ATENDIMENTO ? 'Mude o período, o momento do culto, a pessoa, a decisão ou o departamento.' : 'Mude o período, o momento do culto, a decisão ou o departamento.' : 'Quando alguém preencher a página, os números aparecem aqui.' }),
         S.pessoas.length ? h('button', { type: 'button', class: 'btn-sec', 'data-acao': 'limpar-painel', text: 'Limpar filtros' }) : null,
       ]));
       return;
@@ -2043,6 +2267,7 @@
     const tempo = cardTempo(F, per, p => p.quando, 'Pessoas', 'pessoa', 'pessoas', 'Quem não tem data não entra aqui.');
     const tipo = P.dec ? null : cardTipo(F);
     const membros = cardMembros(F, true);
+    const culto = cardCulto(filtradas(per, true)); // compara os dois momentos, mesmo com um deles escolhido no filtro
 
     // 4. por departamento
     const porDep = depsPainel().map(d => {
@@ -2093,17 +2318,17 @@
       gente.length ? h('div', null, [tabEquipe, listaEquipe]) : vazioCard('Ninguém da equipe ainda.'),
       { id: 'c-equipe', largo: true });
 
-    m.replaceChildren(kpis, h('div', { class: 'cards' }, [tipo && tipo.card, cJornada, tempo.card, membros.card, cDep, ATENDIMENTO ? cEquipe : null]));
+    m.replaceChildren(kpis, h('div', { class: 'cards' }, [culto && culto.card, tipo && tipo.card, cJornada, tempo.card, membros.card, cDep, ATENDIMENTO ? cEquipe : null]));
     // vão para a planilha os números da tela e, para o admin (o único que vê este painel), as pessoas que eles contam
     relatorio = {
-      nome: [P.dep === SEM_DEP ? 'Sem departamento ainda' : '', P.dec ? DECISAO_CURTA[P.dec] : ''].filter(Boolean).join(', ') || 'Geral', per: per, total: total, pessoas: null, gente: S.admin ? F.slice().sort(porData) : null,
+      nome: [P.mom ? MOMENTO[P.mom] : '', P.dep === SEM_DEP ? 'Sem departamento ainda' : '', P.dec ? DECISAO_CURTA[P.dec] : ''].filter(Boolean).join(', ') || 'Geral', per: per, total: total, pessoas: null, gente: S.admin ? F.slice().sort(porData) : null,
       tabelas: [
         { tit: 'Resumo', cab: ['Indicador', 'Pessoas', '% do total'], linhas: [
           ['Pessoas registradas', total, { pct: 1 }], ['Chegaram ao departamento', noDep, { pct: noDep / total }],
           ['Em andamento', andamento, { pct: andamento / total }], ['Paradas há 30 dias ou mais', paradas, { pct: paradas / total }],
         ] },
         { tit: 'Jornada', cab: ['Etapa', 'Pessoas', '% do total'], linhas: passos.map(x => [x[0], x[1], { pct: x[1] / total }]).concat([['Não vão ficar', naoFicam, { pct: naoFicam / total }]]) },
-        tempo.tabela, tipo && tipo.tabela, membros.tabela,
+        ...(culto ? culto.tabelas : []), tempo.tabela, tipo && tipo.tabela, membros.tabela,
         comGente.length ? { tit: 'Por departamento', cab: ['Departamento', 'Pessoas', 'Sem quem recebeu'], linhas: comGente.map(x => [x.rot, x.n, x.sem]) } : null,
       ].filter(Boolean),
     };
@@ -2136,6 +2361,7 @@
       }
       renderPainel();
     });
+    $('f-mom').addEventListener('change', e => { P().mom = e.target.value; renderPainel(); });
     $('f-pessoa').addEventListener('change', e => { P().pessoa = e.target.value; renderPainel(); });
     $('f-dec').addEventListener('change', e => { P().dec = e.target.value; renderPainel(); });
     $('f-dep').addEventListener('change', e => { P().dep = e.target.value; renderPainel(); });
@@ -2288,7 +2514,7 @@
         : fmt(sem.length) + ' pessoas estão sem acesso escolhido e ainda não veem ninguém.') + ' Toque no nome e escolha o acesso.' })]));
     }
     // uma seção para cada tipo de acesso; quem ainda não tem acesso escolhido vem antes, porque pede uma decisão
-    const ordemDep = m => { const i = S.deps.indexOf(m.depto); return i < 0 ? 99 : i; };
+    const ordemDep = m => { const i = acessos().indexOf(m.depto); return i < 0 ? 99 : i; };
     const secoes = [
       ['sem', 'Falta escolher o acesso', sem],
       ['adm', 'ADM', E.membros.filter(m => m.admin)],
@@ -2325,9 +2551,9 @@
   }
 
   // o que uma conta que não é admin pode ver: todas as pessoas (atendimento) ou um departamento
-  const acessos = () => [ATENDE].concat(S.deps);
-  const dicaAcesso = d => (d === ATENDE ? 'Vê todas as pessoas, preenche as fichas e passa de etapa. Não vê o painel, não mexe na equipe e não apaga fichas.'
-    : d ? 'Vê só as fichas e o painel deste departamento.' : 'Atendimento vê todo mundo. Um departamento vê só as pessoas dele.');
+  const acessos = () => [ATENDE].concat(S.admin ? S.deps : S.depsTodos);
+  const dicaAcesso = d => (d === SECRETARIA ? 'Vê quem marcou que quer ser membro, em qualquer etapa, e quem foi mandado para a Secretaria. Preenche as fichas e vê o painel dela.' : d === ATENDE ? 'Vê todas as pessoas, preenche as fichas e passa de etapa. Não vê o painel, não mexe na equipe e não apaga fichas.'
+    : d ? 'Vê só as fichas e o painel deste departamento.' : 'Atendimento vê todo mundo. Um departamento vê só as pessoas dele. A Secretaria vê também quem quer ser membro.');
 
   function formNovo() {
     const nome = h('input', {
@@ -2629,6 +2855,7 @@
   const LISTA = { sel: null, el: null, itens: [], ativo: -1, busca: '', buscaAte: 0 };
   const listaPropria = () => window.matchMedia('(pointer: fine)').matches;
   const separaAntes = v => v === NINGUEM || v === SEM_DEP || v === 'datas';
+  const grupoTag = v => (/^[od]\|/.test(v) ? v[0] : ''); // no filtro por tags, uma linha separa o que marcou, de onde veio e o departamento
 
   function abrirLista(sel) {
     fecharLista(false);
@@ -2638,9 +2865,9 @@
     ops.forEach((o, i) => {
       if (o.disabled) { if (o.text) el.append(h('p', { class: 'lista-cab', 'aria-hidden': 'true', text: o.text })); return; }
       const primeiroTudo = i === 1 && ops[0].value === '' && !ops[0].disabled;
-      if (itens.length && (separaAntes(o.value) || primeiroTudo)) el.append(h('div', { class: 'lista-sep', role: 'separator' }));
+      if (itens.length && (separaAntes(o.value) || primeiroTudo || grupoTag(o.value) !== grupoTag(ops[i - 1].value))) el.append(h('div', { class: 'lista-sep', role: 'separator' }));
       const it = h('div', { class: 'lista-item', role: 'option', id: 'lista-op-' + itens.length, 'aria-selected': String(o.selected) },
-        [icone('check', 'lista-ok'), h('span', { class: 'lista-txt', text: o.text })]);
+        [icone('check', 'lista-ok'), o.value.indexOf('m|') === 0 ? h('span', { class: 'sw dc' + DECISOES.indexOf(o.value.slice(2)), 'aria-hidden': 'true' }) : null, h('span', { class: 'lista-txt', text: o.text })]);
       it.dataset.v = o.value;
       it.dataset.n = String(itens.length);
       itens.push(it);
@@ -2986,6 +3213,7 @@
         if (S.aberta) pedirFechar();
         S.aba = b.dataset.aba;
         render();
+        if (S.aba === 'painel' && S.modo === 'equipe' && !S.eq) carregarEquipe();
         window.scrollTo(0, 0);
         document.querySelector('.conteudo').scrollTop = 0;
       });
@@ -3011,14 +3239,19 @@
       fecharMenu();
       if (b.dataset.menu === 'senha') mostrarSenha(false);
       if (b.dataset.menu === 'perfil') abrirPerfil('btn-eu');
+      if (b.dataset.menu === 'visao') escolherVisao('btn-eu');
       if (b.dataset.menu === 'sair') sair();
     });
     document.addEventListener('click', e => {
       if (!$('menu-eu').hidden && !$('menu-eu').contains(e.target)) fecharMenu();
     });
 
+    $('visao-trocar').addEventListener('click', () => escolherVisao('visao-trocar'));
+    $('visao-sair').addEventListener('click', voltarVisao);
+
     // busca e filtro
-    const limparBusca = () => { S.filtro = 'todos'; S.busca = ''; $('busca').value = ''; render(); };
+    $('f-tag').addEventListener('change', e => { S.tag = e.target.value; render(); });
+    const limparBusca = () => { S.filtro = 'todos'; S.tag = ''; S.busca = ''; $('busca').value = ''; render(); };
     let espera = 0;
     $('busca').addEventListener('input', e => {
       clearTimeout(espera);
@@ -3065,7 +3298,7 @@
       if (acao === 'editar') { editarDados(p); return; }
       if (acao === 'apagar') { if (S.admin) apagarFicha(p); return; }
       if (acao === 'whats') {
-        if (S.geral && p.boas !== 'Sim' && !soVer(p)) {
+        if (S.geral && p.boas !== 'Sim' && !encaminhada(p)) {
           const id = p.id;
           setTimeout(() => aviso('Mandou as boas-vindas?', 'Marcar enviada', () => {
             const q = achar(id);

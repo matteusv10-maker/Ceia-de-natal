@@ -49,7 +49,7 @@
   --av-sombra:inset 0 1px 1px rgba(255,255,255,.5),inset 0 -1px 2px rgba(8,12,60,.5),inset 0 0 0 1px rgba(196,206,255,.2),0 1px 3px rgba(0,0,0,.4);
   --ambar:251,191,77; --verde:74,222,128; --vermelho:255,123,114; --perigo-txt:#ffb8b2; --col:255,255,255; --col-1:.04; --col-2:.026;
   --k-ent:#6fd3ff; --k-dec:#dfe5ff; --k-agu:#8ea2ff; --k-con:#b28cff; --k-enc:#f5a524; --k-dep:#4ade80; --k-nao:#f0817a; --k-sem:#8f99c8;
-  --s0:#00a888; --s1:#6d86f5; --s2:#e76624; --s3:#b7bac6;
+  --s0:#ee6a78; --s1:#00a888; --s2:#f0932b; --s3:#b7bac6;
 }
 .abas,.aviso{color:var(--txt)}
 /* claro: toda a área grande do sistema (quadros, painel, ficha, menus e janelas), em azul quase branco. O contraste de cada texto é
@@ -84,7 +84,7 @@ body[data-tela="app"]{
   --av-sombra:inset 0 1px 1px #fff,inset 0 0 0 1px rgba(66,99,221,.24),0 1px 2px rgba(38,62,150,.14);
   --ambar:196,118,10; --verde:22,140,70; --vermelho:200,52,44; --perigo-txt:#a3231d; --col-1:.72; --col-2:.5;
   --k-ent:#0a78b4; --k-dec:#4a5da8; --k-agu:#4263dd; --k-con:#7743d2; --k-enc:#b06400; --k-dep:#15803d; --k-nao:#c23a32; --k-sem:#64719c;
-  --s0:#0a9e7f; --s1:#5b78ee; --s2:#e2621f; --s3:#8b93b0;
+  --s0:#df4252; --s1:#0a9e7f; --s2:#d97706; --s3:#8b93b0;
 }
 *,*::before,*::after{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -471,6 +471,7 @@ h1,h2,h3,.sub,.nota,.nota-campo,.erro,.vazio p,.kpi-rot,.kpi-sub,.card-tit,.card
 .lista-item.ativa{background:#4862e2;color:#fff}
 .lista-item.ativa .lista-ok{color:#fff}
 .lista-txt{overflow-wrap:break-word}
+.lista-item .sw{margin-right:8px}
 .lista-sep{height:1px;margin:4px 8px;background:var(--linha)}
 .lista-cab{margin:0;padding:6px 12px 4px;font-size:var(--fs-nota);font-weight:600;color:var(--txt-3)}
 @media (prefers-reduced-motion:reduce){.lista-op{transition:none;transform:none}}
@@ -518,6 +519,13 @@ body.travado{overflow:hidden}
 .tag-dep{gap:5px;color:var(--txt);background:var(--campo-2);border-color:rgba(var(--luz),.2)}
 .tag-dep .ic{width:13px;height:13px;flex:none;color:var(--ok)}
 .tag-origem{color:var(--txt-2);background:var(--campo);border-color:var(--vidro-borda)}
+/* o que a pessoa marcou: a cor do Painel no quadradinho, no fundo e na borda; o texto vem num tom mais escuro dela */
+.tag-marcou{gap:6px;color:var(--txt-2);background:var(--campo);border-color:var(--vidro-borda)}
+.kc-tags .tag-marcou .sw{width:8px;height:8px;border-radius:2.5px}
+.tm0{color:#a3162a;background:rgba(223,66,82,.12);border-color:rgba(223,66,82,.46)}
+.tm1{color:#05614d;background:rgba(10,158,127,.14);border-color:rgba(10,158,127,.48)}
+.tm2{color:#8a4700;background:rgba(217,119,6,.15);border-color:rgba(217,119,6,.52)}
+.tm3{color:#3f4766;background:rgba(139,147,176,.2);border-color:rgba(139,147,176,.62)}
 /* o que a pessoa marcou quando se cadastrou */
 .pessoa-cadastro{margin:14px 0 0;font-size:var(--fs-sub);color:var(--txt-2);text-wrap:balance}
 .pessoa-cadastro b{font-weight:600;color:var(--txt)}
@@ -1244,3 +1252,25 @@ body[data-tela="app"] .g-recebeu .p-val{color:var(--titulo);font-weight:700}
   .eq-btn .l-txt{grid-column:2;grid-row:1}
   .eq-btn .eq-tags{grid-column:2;grid-row:2;justify-self:start;margin-top:6px}
 }
+
+/* ---------- visualização do admin principal: uma faixa diz como ele está vendo e deixa voltar ---------- */
+.visao{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 14px;margin:10px 0 0;padding:12px 14px;border:1px solid var(--accent-borda);border-radius:18px;background:var(--accent-tint)}
+.visao-txt{display:flex;align-items:center;gap:8px;margin:0;color:var(--txt);font-size:var(--fs-sub);line-height:1.35}
+.visao-txt .ic{flex:none;width:18px;height:18px;color:var(--accent-txt)}
+.visao-txt b{color:var(--titulo);font-weight:700}
+.visao-botoes{display:flex;gap:8px}
+.visao button{min-height:44px;padding:0 16px;border:1px solid var(--accent-borda);border-radius:999px;background:var(--caixa);color:var(--accent-txt);font-size:var(--fs-sub);font-weight:600;cursor:pointer}
+.visao button:disabled{opacity:.6;cursor:default}
+@media (hover:hover){.visao button:hover:not(:disabled){background:var(--cartao-2)}}
+@media (min-width:1024px){
+  .visao{order:0;flex:1 1 100%;justify-content:flex-start;gap:8px 12px;margin:0;padding:6px 6px 6px 12px;border-radius:9px}
+  .visao-txt{margin-right:auto;font-size:var(--fs-corpo)}
+  .visao-txt .ic{width:15px;height:15px}
+  .visao-botoes{gap:6px}
+  .visao button{min-height:28px;padding:0 12px;border-radius:7px;font-size:var(--fs-corpo)}
+}
+
+/* ---------- início do culto e apelo: dois tons do mesmo azul, do claro (chegada) ao escuro (apelo) ---------- */
+.dc-ini{background:#7b93ee}
+.dc-ape{background:#2338a8}
+.colunas .col .col-b.culto{background:linear-gradient(to top,#7b93ee var(--ini),#2338a8 var(--ini))}
