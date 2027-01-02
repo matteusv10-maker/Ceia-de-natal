@@ -1322,3 +1322,29 @@ body[data-tela="app"] .g-recebeu .p-val{color:var(--titulo);font-weight:700}
 @media (max-width:1023px){.partes-total{text-align:center}}
 @media (min-width:600px){.partes{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (min-width:1024px){.parte-nome{font-size:1.375rem} .parte .barras{margin-top:12px;gap:9px}}
+
+/* quem não marcou nenhuma opção */
+.dc4{background:var(--txt-3)}
+
+/* ---------- a mesma pessoa em dois cadastros: um card só, com a observação ---------- */
+.kc-nota{display:flex;align-items:flex-start;gap:7px;font-size:var(--fs-nota);font-weight:600;line-height:1.35;color:var(--accent-txt)}
+.kc-nota .ic{flex:none;width:15px;height:15px;margin-top:1px}
+.pessoa-nota{display:flex;align-items:center;justify-content:center;gap:12px;margin:14px 0 0;padding:12px 16px;border:1px solid var(--accent-borda);border-radius:var(--r-g);font-size:var(--fs-sub);line-height:1.35;color:var(--txt-2);text-align:left}
+.pessoa-nota .ic{flex:none;width:20px;height:20px;color:var(--accent-txt)}
+.pessoa-nota b,.pessoa-nota span span{display:block;text-wrap:balance}
+.pessoa-nota b{color:var(--titulo,var(--txt));font-weight:700}
+.g-antes .acao-linha > .ic:first-child{width:22px;height:20px}
+.obs-antes{white-space:pre-line}
+.g-antes + .g-antes{margin-top:10px}
+.parte-virou{grid-column:1/-1}
+.parte-virou .parte-nome{font-size:1.25rem;text-wrap:balance}
+.parte-dica{margin:12px 0 0;font-size:var(--fs-nota);line-height:1.4;color:var(--txt-2);text-wrap:balance}
+.barra .barra-v.dc4,.barra:hover .barra-v.dc4{background:var(--txt-3)}
+@media (min-width:1024px){
+  .kc-nota{gap:5px}
+  .kc-nota .ic{width:12px;height:12px}
+  .pessoa-nota{justify-content:flex-start;gap:10px;margin-top:10px;padding:8px 12px;border-radius:8px;font-size:var(--fs-corpo)}
+  .pessoa-nota .ic{width:16px;height:16px}
+  .g-antes .acao-linha > .ic:first-child{width:15px;height:15px}
+  .parte-virou .parte-nome{font-size:1.125rem}
+}

@@ -45,7 +45,7 @@
   // servidor; Equipe e acessos continua à mão dele em qualquer visualização
   const veEquipe = () => S.admin || S.mestre;
   const soEquipe = () => S.mestre && !S.admin && S.geral && !S.depto; // vendo como Atendimento, que não tem painel
-  const COM_VISAO = ['dados', 'salvar', 'editar'];
+  const COM_VISAO = ['dados', 'salvar', 'editar', 'juntar', 'separar'];
   // boas-vindas: o texto oficial, no masculino e no feminino, igual para todas as listas (Entrevistas e Decisões).
   // É a única etapa com mensagem pronta, e quem envia não se identifica
   const boasVindas = f => [
@@ -292,7 +292,7 @@
   /* ---------------- regras da jornada ---------------- */
 
   // veio do formulário do QR Code (Entrevistas); todas as outras listas são de decisões
-  const daEntrevista = p => /qr code/i.test(p.etiqueta + ' ' + p.origem);
+  const daEntrevista = p => /qr code/i.test(p.etiqueta + ' ' + (p.origem || ''));
   function etapa(p) {
     if (saiu(p)) return 'nao';
     if (!S.geral) return p.resp ? 'dep' : 'encaminhar'; // no departamento, a jornada começa quando a pessoa chega
@@ -358,6 +358,23 @@
   const porTag = depois => (a, b) => relevancia(a) - relevancia(b) || depois(a, b);
   const nomeEtapa = k => ETAPAS.find(e => e.k === k).nome;
 
+  /* a mesma pessoa que preencheu duas vezes no mesmo culto tem um card só; os outros cadastros dela ficam em p.antes */
+  const jaTinha = p => p.antes.filter(a => !p.quando || !a.quando || a.quando < p.quando);
+  function notaAntes(p) {
+    if (!p.antes.length) return '';
+    const qr = p.antes.filter(daEntrevista);
+    if (daEntrevista(p)) return qr.length === p.antes.length ? 'Preencheu o QR Code ' + (qr.length + 1) + ' vezes' : 'Também está na lista de decisões';
+    if (!qr.length) return 'Preencheu a decisão ' + (p.antes.length + 1) + ' vezes';
+    return jaTinha(p).some(daEntrevista) ? 'Já tinha preenchido o QR Code' : 'Também preencheu o QR Code';
+  }
+  const quandoAntes = a => (a.quando ? dataBr(a.quando) + ', às ' + horaMin(a.quando) : 'Sem data');
+  const marcouAntes = a => DECISAO_CURTA[a.decisao] || a.decisao || 'Não marcou';
+  // as respostas do formulário do QR Code: as do próprio card ou as do cadastro que veio junto
+  const formDe = p => p.form || (p.antes.find(a => a.form) || {}).form || null;
+  // com o mesmo WhatsApp e nome parecido, no mesmo culto: pode ser a mesma pessoa, e quem é da equipe decide
+  const parecidos = p => (!S.geral || ehSecretaria() || !p.fone || !p.quando ? [] : S.pessoas.filter(q => q.id !== p.id && q.fone === p.fone && q.quando &&
+    diaCulto(q.quando) === diaCulto(p.quando) && semAcento(q.nome)[0] === semAcento(p.nome)[0] && !soVer(q)));
+
   // o departamento para onde a pessoa foi encaminhada (null enquanto ninguém escolheu)
   function tagDepto(p) {
     return (p.fica === 'Sim' || !S.geral) && p.depto ? h('span', { class: 'tag tag-dep', title: p.depto }, [icone('building-2'), h('span', { text: p.depto })]) : null;
@@ -397,7 +414,7 @@
   function rotuloAcessivel(p) {
     const marcou = encaminhada(p) ? '' : (p.decisao ? 'marcou ' + (DECISAO_CURTA[p.decisao] || p.decisao) + ', ' : '') + 'lista ' + p.etiqueta;
     return [p.nome, textoDias(p), marcou, concluida(p) ? proximoTexto(p) : 'próximo passo: ' + proximoTexto(p),
-      p.fica === 'Sim' && p.depto && !concluida(p) ? 'departamento: ' + p.depto : '',
+      p.fica === 'Sim' && p.depto && !concluida(p) ? 'departamento: ' + p.depto : '', encaminhada(p) ? '' : notaAntes(p),
       !atende() ? '' : p.atendente ? 'atendimento com ' + p.atendente : semAtendente(p) ? 'sem ninguém atendendo' : ''].filter(Boolean).join(', ');
   }
 
@@ -416,10 +433,23 @@
     o.adicionado = typeof p.adicionado === 'number' && isFinite(p.adicionado) ? p.adicionado : null;
     o.deptoEm = typeof p.deptoEm === 'number' && isFinite(p.deptoEm) ? p.deptoEm : null;
     o.naPlanilha = p.naPlanilha !== false;
-    // formulário do QR Code: as outras respostas chegam juntas, "primeira vez|departamento"
-    const r = o.vem.split('|');
-    o.form = r.length === 2 ? { vez: limpar(r[0], 40), dep: limpar(r[1], 40) } : null;
+    // formulário do QR Code: as outras respostas chegam juntas
+    o.form = lerForm(o.vem);
+    // os outros cadastros da mesma pessoa no mesmo culto, do mais antigo para o mais novo
+    o.antes = (Array.isArray(p.antes) ? p.antes : []).filter(a => a && typeof a.id === 'string' && ID_OK.test(a.id)).map(a => {
+      const x = { id: a.id, quando: typeof a.quando === 'number' && isFinite(a.quando) ? a.quando : null };
+      ['nome', 'decisao', 'vem', 'obs', 'etiqueta'].forEach(k => { x[k] = typeof a[k] === 'string' ? a[k] : ''; });
+      x.form = lerForm(x.vem);
+      return x;
+    }).sort((a, b) => (a.quando || 0) - (b.quando || 0));
     return o.nome ? o : null;
+  }
+  // "primeira vez|departamento"; quem marcou que é visitante traz mais duas: "|já aceitou a Jesus|igreja"
+  function lerForm(vem) {
+    const r = vem.split('|');
+    if (r.length < 2) return null;
+    const dep = limpar(r[1], 40);
+    return { vez: limpar(r[0], 40), dep, qual: dep === 'Não' || dep.indexOf('Sim') === 0 ? '' : dep, visita: r.length > 2, aceitou: limpar(r[2], 10), igreja: limpar(r.slice(3).join(' '), 80) };
   }
   const achar = id => S.pessoas.find(p => p.id === id);
   function trocar(pessoa) {
@@ -749,6 +779,7 @@
       h('span', { class: 'kc-nome', text: p.nome }),
       h('span', { class: 'kc-sub' + (subClasse ? ' ' + subClasse : ''), text: sub }),
       tags.length ? h('span', { class: 'kc-tags' }, tags) : null,
+      !encaminhada(p) && p.antes.length ? h('span', { class: 'kc-nota' }, [icone('copy'), h('span', { text: notaAntes(p) })]) : null,
       h('span', { class: 'kc-pe' }, [
         p.quando ? h('span', { class: 'kc-dias' + (atraso ? ' atraso' : '') }, [icone(atraso ? 'triangle-alert' : 'clock'), h('span', { text: noMeuQuadro() ? 'Decidiu ' + textoDias(p) : textoDias(p) })]) : h('span'),
         quem,
@@ -1045,6 +1076,12 @@
     ]));
     if (!p.naPlanilha) corpo.append(h('p', { class: 'pessoa-fora', text: 'Esta linha saiu da planilha. A cópia continua guardada no sistema.' }));
     if (p.editado) corpo.append(h('p', { class: 'pessoa-editado', text: textoEditado(p.editado) }));
+    // a observação de quem preencheu duas vezes; os dados do outro cadastro ficam mais abaixo, com as respostas do formulário
+    if (p.antes.length) {
+      const a = p.antes[0];
+      corpo.append(h('p', { class: 'pessoa-nota' }, [icone('copy'), h('span', null, [h('b', { text: notaAntes(p) }),
+        h('span', { text: p.antes.length > 1 ? 'Os dados estão mais abaixo' : quandoAntes(a) + ' · ' + marcouAntes(a) })])]));
+    }
     if (p.fone && !inicial) {
       corpo.append(h('div', { class: 'acoes' }, [
         h('a', { class: 'acao acao-wa', href: linkWhats(p), target: '_blank', rel: 'noopener noreferrer', 'data-foco': 'wa' }, [icone('whatsapp'), h('span', { text: 'Acessar Conversa' })]),
@@ -1101,7 +1138,7 @@
       ].concat(prox === 'boas' ? etapaInicial(p, q) : [
         h('h3', { class: 'proximo-q', id: 'q-prox-' + q.k, text: q.q }),
         prox === 'resposta' && p.resposta === 'Não' ? h('p', { class: 'proximo-dica', text: 'Ainda sem resposta. Vale tentar de novo pelo WhatsApp ou ligar.' }) : null,
-        prox === 'depto' && p.form && p.form.dep ? h('p', { class: 'proximo-dica', text: 'No formulário, a pessoa escolheu: ' + p.form.dep + '.' }) : null,
+        prox === 'depto' && formDe(p) && formDe(p).qual ? h('p', { class: 'proximo-dica', text: 'No formulário, a pessoa escolheu: ' + formDe(p).qual + '.' }) : null,
         controle(p, q, 'prox'),
       ])));
     } else {
@@ -1121,13 +1158,30 @@
     }
 
     // o que a própria pessoa respondeu no formulário do QR Code
-    if (p.form) {
-      const linha = (rot, v) => h('div', { class: 'celula' }, h('span', { class: 'cel-txt' }, [h('small', { text: rot }), v]));
-      corpo.append(h('h3', { class: 'g-rot', text: 'Respostas no formulário' }), h('div', { class: 'g g-form' }, [
-        p.form.vez ? linha('É a primeira vez na AD Brás?', p.form.vez) : null,
-        linha('Quer participar de algum departamento?', p.form.dep || 'Não marcou'),
+    const linha = (rot, v) => h('div', { class: 'celula' }, h('span', { class: 'cel-txt' }, [h('small', { text: rot }), v]));
+    const linhasForm = f => [
+      f.vez ? linha('É a primeira vez na AD Brás?', f.vez) : null,
+      f.visita ? linha('Já aceitou a Jesus?', f.aceitou || 'Não respondeu') : null,
+      f.visita && f.aceitou === 'Sim' ? linha('De qual igreja é?', f.igreja || 'Não respondeu') : null,
+      linha('Quer participar de algum departamento?', f.dep || 'Não marcou'),
+    ];
+    if (p.form) corpo.append(h('h3', { class: 'g-rot', text: 'Respostas no formulário' }), h('div', { class: 'g g-form' }, linhasForm(p.form)));
+    // os outros cadastros da mesma pessoa, com tudo o que ela preencheu neles
+    const junta = S.geral && !ver;
+    p.antes.forEach(a => corpo.append(h('h3', { class: 'g-rot', text: daEntrevista(a) ? 'No QR Code' : 'Na lista de decisões' }), h('div', { class: 'g g-form g-antes' }, [
+      linha('Preencheu em', quandoAntes(a)), linha('Cadastro inicial', marcouAntes(a)),
+      semAcento(a.nome) !== semAcento(p.nome) ? linha('Nome que escreveu', a.nome) : null,
+    ].concat(a.form ? linhasForm(a.form) : [], [
+      a.obs && a.obs !== p.obs ? linha('Observações deste cadastro', h('span', { class: 'obs-antes', text: a.obs })) : null,
+      junta ? h('button', { type: 'button', class: 'celula acao-linha', 'data-acao': 'separar', 'data-outro': a.id, 'data-foco': 'separar-' + a.id }, [icone('arrow-right-left'), h('span', { class: 'cel-txt', text: 'Não é a mesma pessoa? Separar' })]) : null,
+    ]))));
+    if (junta) parecidos(p).forEach((q, i) => {
+      if (!i) corpo.append(h('h3', { class: 'g-rot', text: 'Com o mesmo WhatsApp' }));
+      corpo.append(h('div', { class: 'g g-form g-antes' }, [
+        linha((daEntrevista(q) ? 'QR Code' : 'Decisões') + ' · ' + quandoAntes(q) + ' · ' + marcouAntes(q), q.nome),
+        h('button', { type: 'button', class: 'celula acao-linha', 'data-acao': 'juntar', 'data-outro': q.id, 'data-foco': 'juntar-' + q.id }, [icone('copy'), h('span', { class: 'cel-txt', text: 'É a mesma pessoa? Juntar' })]),
       ]));
-    }
+    });
 
     // atendimento: qualquer pessoa da equipe continua o atendimento (mesmo que seja de outra) ou repassa
     const minha = !!S.eu && p.atendente === S.eu;
@@ -1238,7 +1292,7 @@
           if (d.length > 11 && d.indexOf('55') === 0) d = d.slice(2);
           if (!/^[1-9][1-9]\d{8,9}$/.test(d)) return ['Confira o WhatsApp: DDD e número, como (11) 91234-5678.', 'whats'];
         }
-        if (!v[3] && !fixaDecisao) return ['Escolha a decisão.', 'decisao'];
+        if (!v[3] && c.decisao && !fixaDecisao) return ['Escolha a decisão.', 'decisao'];
         if (nome === c.nome && v[1] === c.whats && v[3] === c.decisao && (!v[2] || v[2] === p.genero)) return ['Nenhum dado mudou. Corrija o que precisar ou toque em Cancelar.', 'nome'];
         return '';
       },
@@ -1261,6 +1315,43 @@
       },
       feito: () => { render(); aviso('Dados salvos'); focarDepois('ficha-editar'); },
     });
+  }
+
+  // um card só, ou dois de novo. Nada é apagado: o servidor só liga ou desliga um cadastro do outro
+  function juntarCards(p, q) {
+    if (!q) return;
+    dialogo({
+      tit: 'É a mesma pessoa?', txt: p.nome + ' e ' + q.nome + ' viram um card só, com os dados dos dois cadastros. Fica a decisão mais importante. Nada é apagado, e dá para separar depois.',
+      sim: 'Juntar', volta: 'ficha-nome',
+      acao: async () => {
+        const r = await api({ acao: 'juntar', token: S.token, id: p.id, outro: q.id });
+        if (r.erro === 'sumiu') { aviso(msgDe(r, 'A lista foi atualizada.')); recarregar(false); return null; }
+        if (r.ok && r.pessoa) ficarCom(r.pessoa, r.saiu);
+        return r;
+      },
+      feito: () => { render(); aviso('Agora é um card só'); recarregar(false); },
+    });
+  }
+  function separarCard(p, a) {
+    if (!a) return;
+    dialogo({
+      tit: 'Separar os dois cadastros?', txt: 'O cadastro de ' + a.nome + ' volta para a lista com o próprio card. Nada é apagado.',
+      sim: 'Separar', volta: 'ficha-nome',
+      acao: async () => {
+        const r = await api({ acao: 'separar', token: S.token, id: a.id });
+        if (r.erro === 'sumiu') { aviso(msgDe(r, 'A lista foi atualizada.')); recarregar(false); return null; }
+        if (r.ok && r.pessoa) { trocar(r.pessoa); if (r.outra) trocar(r.outra); }
+        return r;
+      },
+      feito: () => { render(); aviso('Agora são dois cards'); recarregar(false); },
+    });
+  }
+  // o card que ficou no lugar do que saiu: a ficha aberta passa para ele
+  function ficarCom(pessoa, saiu) {
+    trocar(pessoa);
+    if (!saiu || saiu === pessoa.id) return;
+    S.pessoas = S.pessoas.filter(x => x.id !== saiu);
+    if (S.aberta === saiu) S.aberta = pessoa.id;
   }
 
   // apagar = mandar para a lixeira (só admin, com a própria senha); dá para desfazer na hora
@@ -1303,7 +1394,11 @@
   function renderFicha() {
     const f = $('ficha');
     if (!S.aberta) return;
-    const p = achar(S.aberta);
+    let p = achar(S.aberta);
+    if (!p) { // chegou outro cadastro da mesma pessoa: a ficha continua aberta, no card que ficou
+      p = S.pessoas.find(x => x.antes.some(a => a.id === S.aberta));
+      if (p) { S.aberta = p.id; aviso('Esta pessoa preencheu de novo. Agora é um card só.', null, null, 5000); }
+    }
     if (!p) { aviso('Esta pessoa não está mais na lista.'); pedirFechar(); return; }
     // guarda o que está sendo digitado e onde estava o foco
     const ativo = f.contains(document.activeElement) ? document.activeElement : null;
@@ -1431,7 +1526,7 @@
         const r = await api({ acao: 'salvar', token: S.token, id: id, campo: campo, de: de, para: para }).finally(() => { S.esperando = S.esperando.filter(x => x !== pedido); });
         if (r.ok) {
           if (r.pessoa) {
-            trocar(r.pessoa);
+            ficarCom(r.pessoa, id);
             // o que foi respondido logo depois ainda está na fila: a resposta desta gravação não pode apagar da tela
             const q = achar(id);
             S.esperando.forEach(x => { if (q && x.id === id) q[x.campo] = x.para; });
@@ -1678,6 +1773,13 @@
   const diaCulto = ms => diaIni(ms - 4 * HORA).getTime(); // a madrugada ainda é do culto da noite
   const momento = p => (!p.quando ? '' : p.quando - diaCulto(p.quando) >= DIVISAO ? 'ape' : 'ini');
 
+  // as decisões, e mais "Não marcou" quando alguém deixou em branco
+  const tiposDe = F => DECISOES.concat(F.some(p => DECISOES.indexOf(p.decisao) < 0) ? [''] : []).map(d => ({ d, rot: DECISAO_CURTA[d] || 'Não marcou', n: G => G.filter(p => (d ? p.decisao === d : DECISOES.indexOf(p.decisao) < 0)).length }));
+  // preencheu no início do culto e, no final do mesmo culto, tomou uma decisão
+  const decidiuNoFinal = p => relevancia(p) < DECISOES.indexOf(VISITA) && momento(p) === 'ape' && p.antes.some(a => a.quando && momento(a) === 'ini' && diaCulto(a.quando) === diaCulto(p.quando));
+  const VIROU = 'Preencheram no início e decidiram no final';
+  const NOTA_VIROU = 'Cada pessoa conta uma vez só, no momento em que decidiu.';
+
   // quantas pessoas preencheram no início e no final do culto, e o que marcaram. F: as pessoas do painel, sem o filtro de momento
   function cardCulto(F) {
     const C = F.filter(p => p.quando);
@@ -1695,10 +1797,15 @@
         return { rot: l[0], n, sub: p, cor: i, dica: MOMENTO[k] + ', ' + l[0] + ': ' + plural(n, 'pessoa', 'pessoas') + ' · ' + p };
       }), L[k].length) : null,
     ]);
-    const dec = S.painel.dec ? [] : DECISOES.map(d => {
-      const n = G => G.filter(p => p.decisao === d).length;
-      return [DECISAO_CURTA[d], n(C), n(L.ini), n(L.ape)];
-    });
+    const dec = S.painel.dec ? [] : tiposDe(C).map(x => [x.rot, x.n(C), x.n(L.ini), x.n(L.ape)]);
+    const V = C.filter(decidiuNoFinal);
+    const virou = !V.length || S.painel.dec ? [] : tiposDe(V).filter(x => x.d && x.d !== VISITA).map(x => [x.rot, x.n(V)]);
+    const parteVirou = !V.length ? null : h('li', { class: 'dado parte parte-virou' }, [
+      h('h3', { class: 'parte-nome', text: VIROU }),
+      h('p', { class: 'parte-n', text: plural(V.length, 'pessoa', 'pessoas') }),
+      virou.length ? barras(virou.map((l, i) => { const p = pct(l[1], V.length) + '%'; return { rot: l[0], n: l[1], sub: p, cor: i, dica: l[0] + ': ' + plural(l[1], 'pessoa', 'pessoas') + ' · ' + p }; }), V.length) : null,
+      h('p', { class: 'parte-dica', text: NOTA_VIROU }),
+    ]);
     const porCulto = dias.map(d => {
       const n = G => G.filter(p => diaCulto(p.quando) === d).length;
       return [dataBr(d), n(C), n(L.ini), n(L.ape)];
@@ -1706,20 +1813,21 @@
     const emNumeros = l => l.map((x, i) => (i ? fmt(x) : x));
     return {
       card: card('Início e final do culto', dec.length ? 'Quantas pessoas preencheram e o que marcaram em cada momento' : 'Quantas pessoas preencheram em cada momento', h('div', null, [
-        h('ul', { class: 'nums partes' }, [parte('ini'), parte('ape')]),
+        h('ul', { class: 'nums partes' }, [parte('ini'), parte('ape'), parteVirou]),
         h('p', { class: 'partes-total', text: (varios ? 'Nos ' + fmt(dias.length) + ' cultos: ' : 'No culto inteiro: ') + plural(C.length, 'pessoa', 'pessoas') }),
       ]), {
         id: 'c-culto', largo: true, nota: NOTA_CULTO.replace(/(das|às) (\d)/g, '$1\u00a0$2') + ' A planilha sai com a visão escolhida no filtro do culto.',
-        tabela: !dec.length && !varios ? null : h('div', null, [
+        tabela: !dec.length && !varios && !virou.length ? null : h('div', null, [
           dec.length ? tabela(['Decisão', 'Geral', 'Início', 'Final'], dec.map(emNumeros)) : null,
+          virou.length ? tabela([VIROU, 'Pessoas'], virou.map(emNumeros)) : null,
           varios ? tabela(['Culto', 'Geral', 'Início', 'Final'], porCulto.map(emNumeros)) : null,
         ]),
       }),
       // o que a página do culto da planilha mostra
-      dados: { C, L, dec, porCulto },
+      dados: { C, L, dec, porCulto, V, virou },
       resumo: { tit: 'Início e final do culto', cab: ['Momento', 'Pessoas', '% do total'], linhas: [
         [MOMENTO.ini, L.ini.length, { pct: L.ini.length / C.length }], [MOMENTO.ape, L.ape.length, { pct: L.ape.length / C.length }],
-      ] },
+      ].concat(V.length ? [[VIROU, V.length, { pct: V.length / C.length }]] : []) },
     };
   }
 
@@ -1929,7 +2037,7 @@
   }
   // decisões: quantas pessoas marcaram cada uma, em número, e a barra que compara as quatro
   function cardTipo(F) {
-    const tipos = DECISOES.map((d, i) => ({ rot: DECISAO_CURTA[d], n: F.filter(p => p.decisao === d).length, c: i }));
+    const tipos = tiposDe(F).map((x, i) => ({ rot: x.rot, n: x.n(F), c: i }));
     const soma = tipos.reduce((s, t) => s + t.n, 0);
     const barra = h('div', { class: 'seg-barra' }, tipos.filter(t => t.n).map(t => {
       const s = h('span', { class: 'seg-b dc' + t.c, 'data-dica': t.rot + ': ' + plural(t.n, 'pessoa', 'pessoas') + ' · ' + pct(t.n, soma) + '%' },
@@ -2094,7 +2202,7 @@
 
   /* início e final do culto, como no Painel: quantas pessoas, o que marcaram e cada culto. Com um momento escolhido no filtro, a
      página (e a lista de pessoas) traz só ele */
-  const CORES_DECISAO = ['DF4252', '0A9E7F', 'D97706', '8B93B0']; // as mesmas das tags
+  const CORES_DECISAO = ['DF4252', '0A9E7F', 'D97706', '8B93B0', 'C4C7D0']; // as mesmas das tags; a última, de quem não marcou
   function folhaCulto(D, mom, cab) {
     const grupos = [['', 'Geral', D.C], ['ini', MOMENTO.ini, D.L.ini], ['ape', MOMENTO.ape, D.L.ape]].filter(x => !mom || x[0] === mom);
     const nomes = mom ? ['Pessoas'] : grupos.map(x => x[1]);
@@ -2115,9 +2223,20 @@
       grupos.forEach((x, i) => {
         if (!x[0] || !x[2].length) return;
         linhas.push([], [cel(x[1] + ' · ' + plural(x[2].length, 'pessoa', 'pessoas'), 'secao')]);
-        graficos.push({ linha: linhas.length, altura: 7, colunas: 4, de, ate: de + D.dec.length - 1, valor: i + 1, cores: CORES_DECISAO, max: x[2].length, descricao: 'O que marcaram, ' + x[1] });
+        graficos.push({ linha: linhas.length, altura: 7, colunas: 4, de, ate: de + D.dec.length - 1, valor: i + 1, cores: CORES_DECISAO.slice(0, D.dec.length), max: x[2].length, descricao: 'O que marcaram, ' + x[1] });
         for (let j = 0; j < 7; j++) linhas.push([]);
       });
+    }
+    // quem estava no começo e decidiu no fim (com o início escolhido no filtro, não entra)
+    if (D.V.length && mom !== 'ini') {
+      secao(VIROU, ['Decisão no final', 'Pessoas', '% delas']);
+      const de = linhas.length;
+      D.virou.forEach(l => linhas.push([cel(l[0]), cel(l[1]), cel({ pct: l[1] / D.V.length })]));
+      linhas.push([cel('Total'), cel(D.V.length), cel({ pct: 1 })], [cel(NOTA_VIROU, 'sub')]);
+      if (D.virou.length) {
+        graficos.push({ linha: linhas.length, altura: 6, colunas: 4, de, ate: de + D.virou.length - 1, valor: 1, cores: CORES_DECISAO.slice(0, D.virou.length), max: D.V.length, descricao: VIROU });
+        for (let j = 0; j < 6; j++) linhas.push([]);
+      }
     }
     secao('Por culto', ['Culto'].concat(nomes));
     D.porCulto.forEach(linha);
@@ -2181,16 +2300,17 @@
 
   // as mesmas pessoas em lista, uma por linha, com todas as respostas e filtro em cada coluna
   function folhaPessoas(gente) {
-    const cab = [['Nome', 30], ['WhatsApp', 18], ['Homem ou mulher', 12], ['Decisão', 17], ['Data da decisão', 13], ['Horário', 10], ['Momento do culto', 18], ['Etapa', 27], ['Boas-vindas', 13], ['Respondeu', 12], ['Vai ficar', 10],
-      ['Batizado', 11], ['Precisa do discipulado', 14], ['Membro da AD Brás', 13], ['Departamento', 22], ['Quem recebeu', 24], ['Integração', 22], ['Por quê (integração)', 40], ['Por que não vai ficar', 34], ['Onde mora', 24], ['Para qual igreja vai', 26], ['Observações', 44], ['Lista', 26]];
+    const cab = [['Nome', 30], ['WhatsApp', 18], ['Homem ou mulher', 12], ['Decisão', 17], ['Data da decisão', 13], ['Horário', 10], ['Momento do culto', 18], ['Também preencheu', 38], ['Etapa', 27], ['Boas-vindas', 13], ['Respondeu', 12], ['Vai ficar', 10],
+      ['Batizado', 11], ['Precisa do discipulado', 14], ['Membro da AD Brás', 13], ['Departamento', 22], ['Quem recebeu', 24], ['Integração', 22], ['Por quê (integração)', 40], ['Por que não vai ficar', 34], ['Onde mora', 24], ['Para qual igreja vai', 26], ['Já aceitou a Jesus (visitante)', 16], ['De qual igreja é (visitante)', 26], ['Observações', 44], ['Lista', 26]];
     return {
       nome: 'Lista completa', larguras: cab.map(c => c[1]), congelar: 1, filtro: true,
       linhas: [cab.map(c => cel(c[0], 'cab'))].concat(gente.map(p => {
         const fica = p.fica === 'Sim';
         const nao = p.fica === 'Não';
-        return [cel(p.nome, 'longo'), cel(p.whats), cel(p.genero), cel(DECISAO_CURTA[p.decisao] || p.decisao), celData(p.quando), cel(p.quando ? horaMin(p.quando) : ''), cel(MOMENTO[momento(p)] || ''), cel(nomeEtapa(etapa(p)), 'longo'),
+        const f = formDe(p) || {};
+        return [cel(p.nome, 'longo'), cel(p.whats), cel(p.genero), cel(DECISAO_CURTA[p.decisao] || p.decisao), celData(p.quando), cel(p.quando ? horaMin(p.quando) : ''), cel(MOMENTO[momento(p)] || ''), cel(p.antes.map(a => (daEntrevista(a) ? 'QR Code, ' : 'Decisões, ') + quandoAntes(a) + ', ' + marcouAntes(a)).join('; '), 'longo'), cel(nomeEtapa(etapa(p)), 'longo'),
           cel(p.boas), cel(p.resposta), cel(p.fica), cel(fica ? p.batizado : ''), cel(fica && p.decisao === RECONCILIOU ? p.discipulado : ''), cel(fica ? p.membro : ''), cel(fica ? p.depto : ''), cel(fica ? p.resp : '', 'longo'), cel(fica && p.depto ? situacaoDep(p) : ''), cel(fica ? p.opiniao : '', 'longo'),
-          cel(nao ? p.motivo : '', 'longo'), cel(nao ? p.mora : '', 'longo'), cel(nao ? p.igreja : '', 'longo'), cel(p.obs, 'longo'), cel(p.origem, 'longo')];
+          cel(nao ? p.motivo : '', 'longo'), cel(nao ? p.mora : '', 'longo'), cel(nao ? p.igreja : '', 'longo'), cel(f.aceitou || ''), cel(f.igreja || '', 'longo'), cel(p.obs, 'longo'), cel(p.origem, 'longo')];
       })),
     };
   }
@@ -2444,7 +2564,7 @@
       planilhas: (Array.isArray(r.planilhas) ? r.planilhas : []).filter(x => x && typeof x.nome === 'string').map(x => ({
         nome: limpar(x.nome, 60), etiqueta: typeof x.etiqueta === 'string' ? limpar(x.etiqueta, 30) : '',
         ultima: typeof x.ultima === 'number' && isFinite(x.ultima) ? x.ultima : null,
-        pessoas: numero(x.pessoas), fora: numero(x.fora), repetidas: numero(x.repetidas),
+        pessoas: numero(x.pessoas), fora: numero(x.fora), repetidas: numero(x.repetidas), juntas: numero(x.juntas),
       })),
       lixeira: (Array.isArray(r.lixeira) ? r.lixeira : []).filter(x => x && typeof x.id === 'string' && ID_OK.test(x.id) && typeof x.nome === 'string').map(x => ({
         id: x.id, nome: limpar(x.nome, 80), decisao: typeof x.decisao === 'string' ? x.decisao : '',
@@ -2643,6 +2763,7 @@
       partes.push(x.ultima ? 'lista recebida ' + haQuanto(x.ultima) : 'ainda não mandou a lista');
       if (x.fora) partes.push(plural(x.fora, 'saiu da planilha', 'saíram da planilha') + ' (a cópia fica)');
       if (x.repetidas) partes.push(plural(x.repetidas, 'linha repetida ignorada', 'linhas repetidas ignoradas'));
+      if (x.juntas) partes.push(plural(x.juntas, 'cadastro está no card da mesma pessoa', 'cadastros estão no card da mesma pessoa'));
       return partes.join(' · ');
     };
     const parada = x => !x.ultima || Date.now() - x.ultima > DIA;
@@ -3322,6 +3443,8 @@
       if (acao === 'assumir') { salvar(p, 'atendente', S.eu, false, 'Agora você atende ' + primeiroNome(p.nome)); return; }
       if (acao === 'editar') { editarDados(p); return; }
       if (acao === 'apagar') { if (S.admin) apagarFicha(p); return; }
+      if (acao === 'separar') { separarCard(p, p.antes.find(a => a.id === alvo.dataset.outro)); return; }
+      if (acao === 'juntar') { juntarCards(p, achar(alvo.dataset.outro)); return; }
       if (alvo.dataset.genero) {
         if (p.genero === alvo.dataset.genero) return;
         generoNovo = !p.genero;

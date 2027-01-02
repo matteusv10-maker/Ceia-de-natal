@@ -130,7 +130,7 @@ body::before{
 /* Lista agrupada ("inset grouped"), com tudo centralizado */
 .group-title{
   font-size:.765rem;font-weight:400;line-height:1.385;text-transform:uppercase;letter-spacing:.02em;
-  color:var(--label-2);padding:0 16px var(--sp-1);text-align:center;
+  color:var(--label-2);padding:0 16px var(--sp-1);text-align:center;text-wrap:balance;
 }
 .group{background:var(--cell);border-radius:var(--r-group);overflow:hidden}
 .group + .group-title,.footer + .group-title{margin-top:var(--sp-3)}
@@ -181,7 +181,18 @@ body::before{
 .deptos-lista .opt + .opt::before{content:"";position:absolute;top:0;left:16px;right:16px;height:1px;background:var(--sep);transform:scaleY(.5);transform-origin:top}
 /* a marcada continua branca: o fundo azul em volta já é o da opção aberta */
 .deptos-lista .opt:has(input:checked){background:var(--cell)}
-.deptos .err-foot{padding:10px 8px 0}
+/* Sim e Não, lado a lado */
+.duas{display:grid;grid-template-columns:1fr 1fr}
+.duas .opt{padding:0 34px}
+.duas .ok{right:12px}
+.duas .opt + .opt::before{content:"";position:absolute;top:10px;bottom:10px;left:0;right:auto;width:1px;height:auto;background:var(--sep);transform:scaleX(.5);transform-origin:left}
+/* Igreja do visitante: a caixinha abre logo abaixo da resposta */
+.row.vem{min-height:0;padding:14px 0 0;animation:abre .3s var(--ease) both}
+.vem label{padding-bottom:8px;text-wrap:balance}
+.vem .caixa{position:relative;width:100%}
+.vem textarea{min-height:44px;padding:11px 42px;border-radius:12px;background:var(--cell)}
+.vem textarea:focus{box-shadow:inset 0 0 0 2px var(--accent)}
+.vem .clear{right:2px}
 @keyframes abre{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 
 /* Autorização (LGPD): começa sempre desmarcada */
@@ -268,9 +279,13 @@ body::before{
   .sheet .verse,.sign{display:none}
   /* departamentos em duas colunas: a lista inteira aparece sem rolar tanto */
   .deptos-lista{display:grid;grid-template-columns:1fr 1fr}
+  .par{display:grid;grid-template-columns:2fr 3fr}
+  .par .opt{padding:0 34px}
+  .par .ok{right:12px}
+  .par .opt + .opt::before{top:10px;bottom:10px;left:0;right:auto;width:1px;height:auto;transform:scaleX(.5);transform-origin:left}
   .deptos-lista .opt{padding:0 34px}
   .deptos-lista .ok{right:12px}
-  .deptos-lista .opt:nth-child(2)::before{display:none}
+  .deptos-lista:not(.duas) .opt:nth-child(2)::before{display:none}
   .deptos-lista .opt:last-child:nth-child(odd){grid-column:1/-1}  /* lista ímpar: a última ocupa a linha toda */
 }
 
@@ -330,7 +345,7 @@ body::before{
 
       <form id="form" novalidate>
         <input type="text" id="site" name="site" class="sr" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <h2 class="group-title" id="g-dados">Dados pessoais</h2>
+        <h2 class="group-title" id="g-dados">Dados pessoais · obrigatórios</h2>
         <div class="group" role="group" aria-labelledby="g-dados" aria-describedby="dados-nota">
           <div class="row" data-field="nome">
             <label for="nome">Nome completo</label>
@@ -347,18 +362,40 @@ body::before{
         </div>
 
         <h2 class="group-title" id="g-vez">É sua primeira vez na AD&nbsp;Brás?</h2>
-        <div class="group" role="radiogroup" aria-labelledby="g-vez" aria-describedby="vez-err">
+        <div class="group par" role="radiogroup" aria-labelledby="g-vez">
           <label class="opt"><input class="sr" type="radio" name="vez" value="Sim"><span class="txt">Sim</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
           <label class="opt"><input class="sr" type="radio" name="vez" value="Já vim outras vezes"><span class="txt">Já vim outras vezes</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
         </div>
-        <p class="footer err-foot" id="vez-err" role="alert" hidden></p>
 
-        <h2 class="group-title" id="g-int">Seu interesse</h2>
+        <h2 class="group-title" id="g-perfil">Você é visitante ou quer ser membro?</h2>
+        <div class="group" role="radiogroup" aria-labelledby="g-perfil">
+          <label class="opt"><input class="sr" type="radio" name="perfil" value="visitante" aria-controls="visita"><span class="txt">Sou visitante</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
+          <!-- só aparece para quem marca "Sou visitante"; a igreja, só para quem já aceitou a Jesus. Nada aqui é obrigatório -->
+          <div class="deptos" id="visita" hidden>
+            <p class="deptos-tit" id="g-aceitou">Você já aceitou a Jesus?</p>
+            <div class="deptos-lista duas" role="radiogroup" aria-labelledby="g-aceitou">
+              <label class="opt"><input class="sr" type="radio" name="aceitou" value="Sim" aria-controls="vem"><span class="txt">Sim</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
+              <label class="opt"><input class="sr" type="radio" name="aceitou" value="Não"><span class="txt">Não</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
+            </div>
+            <div class="row vem" id="vem" hidden>
+              <label for="igreja">De qual igreja você é? (opcional)</label>
+              <div class="caixa">
+                <textarea id="igreja" name="igreja" rows="1" maxlength="80" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Nome da igreja"></textarea>
+                <button class="clear" type="button" tabindex="-1" aria-label="Apagar igreja"><svg aria-hidden="true"><use href="#x"/></svg></button>
+              </div>
+            </div>
+          </div>
+          <label class="opt"><input class="sr" type="radio" name="perfil" value="membro"><span class="txt">Quero ser membro <br class="curto">da AD&nbsp;Brás</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
+        </div>
+
+        <h2 class="group-title" id="g-int">Quer participar de algum departamento?</h2>
         <div class="group" role="group" aria-labelledby="g-int">
-          <label class="opt sel"><input class="sr" type="checkbox" id="membro" name="membro" value="Sim"><span class="txt">Quero ser membro <br class="curto">da AD&nbsp;Brás</span><span class="box" aria-hidden="true"><svg><use href="#ok"/></svg></span></label>
-          <label class="opt sel"><input class="sr" type="checkbox" id="participar" aria-controls="deptos" aria-expanded="false"><span class="txt">Quer participar de <br>algum departamento?</span><span class="box" aria-hidden="true"><svg><use href="#ok"/></svg></span></label>
-          <!-- só aparece com a pergunta de cima marcada; escolha única, com os mesmos nomes da planilha -->
-          <div class="deptos" id="deptos" role="radiogroup" aria-labelledby="g-dep" aria-describedby="deptos-err" hidden>
+          <div class="duas" role="radiogroup" aria-labelledby="g-int">
+            <label class="opt"><input class="sr" type="radio" name="participar" value="Sim" aria-controls="deptos"><span class="txt">Sim</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
+            <label class="opt"><input class="sr" type="radio" name="participar" value="Não"><span class="txt">Não</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
+          </div>
+          <!-- só aparece para quem marca Sim; escolha única, com os mesmos nomes da planilha -->
+          <div class="deptos" id="deptos" role="radiogroup" aria-labelledby="g-dep" hidden>
             <p class="deptos-tit" id="g-dep">Escolha um departamento</p>
             <div class="deptos-lista">
               <label class="opt"><input class="sr" type="radio" name="departamento" value="Adolescentes"><span class="txt">Adolescentes</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
@@ -371,7 +408,6 @@ body::before{
               <label class="opt"><input class="sr" type="radio" name="departamento" value="Obreiros"><span class="txt">Obreiros</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
               <label class="opt"><input class="sr" type="radio" name="departamento" value="Missões"><span class="txt">Missões</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
             </div>
-            <p class="footer err-foot" id="deptos-err" role="alert" hidden></p>
           </div>
         </div>
 
@@ -413,15 +449,16 @@ body::before{
   const form = $('#form');
   const vezes = [...form.querySelectorAll('input[name="vez"]')];
   const deps = [...form.querySelectorAll('input[name="departamento"]')];
-  const membro = $('#membro'), participar = $('#participar'), deptos = $('#deptos'), lgpd = $('#lgpd');
+  const grupo = n => [...form.querySelectorAll('input[name="' + n + '"]')];
+  const perfis = grupo('perfil'), aceites = grupo('aceitou'), querem = grupo('participar');
+  const visita = $('#visita'), vem = $('#vem'), igreja = $('#igreja'), deptos = $('#deptos'), lgpd = $('#lgpd');
   const btn = $('.cta', form), btnTxt = $('.cta-txt', btn), formErr = $('#form-err');
-  const vez = () => (vezes.find(i => i.checked) || {}).value || '';
-  const depto = () => participar.checked ? (deps.find(i => i.checked) || {}).value || '' : '';
-  const FALTA = {
-    vez: 'Escolha uma das opções.',
-    deptos: 'Escolha o departamento.',
-    lgpd: 'Marque a autorização para enviar. Sem ela, não podemos guardar seus dados nem falar com você.',
-  };
+  const marcado = l => (l.find(i => i.checked) || {}).value || '';
+  // o que foi escolhido dentro de uma pergunta que fechou não vai junto
+  const vez = () => marcado(vezes), perfil = () => marcado(perfis), participar = () => marcado(querem);
+  const aceitou = () => perfil() === 'visitante' ? marcado(aceites) : '';
+  const depto = () => participar() === 'Sim' ? marcado(deps) : '';
+  const SEM_ACEITE = 'Marque a autorização para enviar. Sem ela, não podemos guardar seus dados nem falar com você.';
 
   // ---------- WhatsApp com máscara ----------
   const whats = $('#whats');
@@ -453,30 +490,30 @@ body::before{
     if (row || key === 'lgpd') inp.setAttribute('aria-invalid', msg ? 'true' : 'false');
   }
   const check = key => { const m = msgs[key](val(key)); setError(key, m); return !m; };
-  const faltaDepto = () => participar.checked && !depto();
-  // botão só fica disponível com tudo preenchido (o toque antes disso mostra o que falta)
+  // obrigatórios: nome, sobrenome, WhatsApp e a autorização. As outras perguntas podem ficar em branco.
+  // O botão só fica disponível com eles (o toque antes disso mostra o que falta)
   const updateReady = () => {
-    const ready = FIELDS.every(k => !msgs[k](val(k))) && !!vez() && !faltaDepto() && lgpd.checked;
+    const ready = FIELDS.every(k => !msgs[k](val(k))) && lgpd.checked;
     btn.setAttribute('aria-disabled', String(!ready));
   };
-  // a lista de departamentos abre e fecha junto com a opção
-  const abreDeptos = () => {
-    deptos.hidden = !participar.checked;
-    participar.setAttribute('aria-expanded', String(participar.checked));
+  // cada pergunta de dentro abre e fecha junto com a resposta que leva a ela
+  const abrir = () => {
+    visita.hidden = perfil() !== 'visitante';
+    const fechada = vem.hidden;
+    vem.hidden = aceitou() !== 'Sim';
+    if (fechada && !vem.hidden) crescer();
+    deptos.hidden = participar() !== 'Sim';
   };
 
   // ---------- Rascunho: volta preenchido se a página recarregar ----------
   const saveDraft = () => {
     try {
-      localStorage.setItem(DRAFT, JSON.stringify({ nome: $('#nome').value, whats: whats.value, vez: vez(), membro: membro.checked, participar: participar.checked, depto: depto() }));
+      localStorage.setItem(DRAFT, JSON.stringify({ nome: $('#nome').value, whats: whats.value, vez: vez(), perfil: perfil(), aceitou: aceitou(), igreja: igreja.value, participar: participar(), depto: depto() }));
     } catch (_) {}
   };
   const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch (_) {} };
 
-  vezes.forEach(i => i.addEventListener('change', () => { setError('vez', ''); updateReady(); saveDraft(); }));
-  membro.addEventListener('change', saveDraft);
-  participar.addEventListener('change', () => { setError('deptos', ''); abreDeptos(); updateReady(); saveDraft(); });
-  deps.forEach(i => i.addEventListener('change', () => { if (!faltaDepto()) setError('deptos', ''); updateReady(); saveDraft(); }));
+  [vezes, perfis, aceites, querem, deps].forEach(l => l.forEach(i => i.addEventListener('change', () => { abrir(); saveDraft(); })));
   // a autorização não entra no rascunho: a pessoa marca de novo a cada envio
   lgpd.addEventListener('change', () => { setError('lgpd', ''); updateReady(); });
   FIELDS.forEach(k => {
@@ -490,14 +527,17 @@ body::before{
     b.addEventListener('pointerdown', e => e.preventDefault());
     b.addEventListener('click', () => { inp.value = ''; inp.dispatchEvent(new Event('input')); inp.focus(); });
   });
-  // nome: sem quebra de linha (colar texto com Enter vira espaço) e altura do tamanho do texto
+  // nome e igreja: sem quebra de linha (colar texto com Enter vira espaço) e altura do tamanho do texto
   const nomeEl = $('#nome');
-  const crescer = () => {
-    if (/[\r\n]/.test(nomeEl.value)) nomeEl.value = nomeEl.value.replace(/\s*[\r\n]+\s*/g, ' ');
-    nomeEl.style.height = 'auto';
-    nomeEl.style.height = nomeEl.scrollHeight + 'px';
-  };
+  const crescer = () => [nomeEl, igreja].forEach(el => {
+    if (/[\r\n]/.test(el.value)) el.value = el.value.replace(/\s*[\r\n]+\s*/g, ' ');
+    if (!el.offsetParent) return; // a caixinha da igreja está fechada
+    el.style.height = 'auto';
+    el.style.height = el.scrollHeight + 'px';
+  });
   nomeEl.addEventListener('input', crescer);
+  igreja.addEventListener('input', () => { crescer(); saveDraft(); });
+  igreja.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); igreja.blur(); } });
   window.addEventListener('resize', crescer);
   // Enter leva ao próximo campo; no último, fecha o teclado para mostrar as opções
   nomeEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); whats.focus(); } });
@@ -508,12 +548,15 @@ body::before{
     const d = JSON.parse(localStorage.getItem(DRAFT) || 'null');
     if (d) {
       nomeEl.value = d.nome || ''; whats.value = maskPhone(d.whats || '');
-      vezes.forEach(i => (i.checked = i.value === d.vez));
-      membro.checked = !!d.membro; participar.checked = !!d.participar;
-      deps.forEach(i => (i.checked = i.value === d.depto));
+      const marca = (l, v) => l.forEach(i => (i.checked = i.value === v));
+      marca(vezes, d.vez);
+      // rascunho da página de antes: "quero ser membro" e "participar" eram de marcar
+      marca(perfis, d.perfil || (d.membro === true ? 'membro' : '')); marca(aceites, d.aceitou);
+      marca(querem, d.participar === true ? 'Sim' : d.participar); marca(deps, d.depto);
+      igreja.value = d.igreja || '';
     }
   } catch (_) {}
-  abreDeptos();
+  abrir();
   crescer();
   updateReady();
 
@@ -524,21 +567,20 @@ body::before{
     e.preventDefault();
     formErr.hidden = true;
     const ok = FIELDS.map(check);
-    if (!vez()) setError('vez', FALTA.vez);
-    if (faltaDepto()) setError('deptos', FALTA.deptos);
-    if (!lgpd.checked) setError('lgpd', FALTA.lgpd);
+    if (!lgpd.checked) setError('lgpd', SEM_ACEITE);
     const firstBad = FIELDS[ok.indexOf(false)];
     if (firstBad) { $(`#${firstBad}`).focus(); return; }
-    if (!vez()) { vezes[0].focus(); return; }
-    if (faltaDepto()) { deps[0].focus(); return; }
     if (!lgpd.checked) { lgpd.focus(); return; }
 
     const body = new URLSearchParams();
     body.append('nome', val('nome').replace(/\s+/g, ' '));
     body.append('whats', maskPhone(whats.value));
     body.append('vez', vez());
-    body.append('membro', membro.checked ? 'Sim' : '');
-    body.append('departamento', depto());
+    body.append('visitante', perfil() === 'visitante' ? 'Sim' : '');
+    body.append('aceitou', aceitou());            // só de quem é visitante
+    body.append('igreja', aceitou() === 'Sim' ? igreja.value.trim().replace(/\s+/g, ' ') : '');
+    body.append('membro', perfil() === 'membro' ? 'Sim' : '');
+    body.append('departamento', depto() || participar()); // o escolhido; sem escolha, o Sim ou o Não
     body.append('lgpd', lgpd.value);              // número do texto que a pessoa aceitou
     body.append('site', $('#site').value);       // campo escondido contra robôs
 
@@ -556,7 +598,7 @@ body::before{
   });
 
   $('#again').addEventListener('click', () => {
-    form.reset(); crescer(); abreDeptos(); [...FIELDS, 'vez', 'deptos', 'lgpd'].forEach(k => setError(k, '')); updateReady();
+    form.reset(); abrir(); crescer(); [...FIELDS, 'lgpd'].forEach(k => setError(k, '')); updateReady();
     $('#done').hidden = true; form.hidden = false; nomeEl.focus();
   });
 })();

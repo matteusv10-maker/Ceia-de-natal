@@ -310,7 +310,7 @@ body::before{
 
       <form id="form" novalidate>
         <input type="text" id="site" name="site" class="sr" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <h2 class="group-title" id="g-dados">Seus dados</h2>
+        <h2 class="group-title" id="g-dados">Seus dados · obrigatórios</h2>
         <div class="group" role="group" aria-labelledby="g-dados" aria-describedby="dados-nota">
           <div class="row" data-field="nome">
             <label for="nome">Nome</label>
@@ -327,14 +327,13 @@ body::before{
         </div>
 
         <h2 class="group-title" id="g-dec">Qual foi sua decisão?</h2>
-        <div class="group" role="radiogroup" aria-labelledby="g-dec" aria-describedby="decisao-err">
+        <div class="group" role="radiogroup" aria-labelledby="g-dec">
           <!-- value = o nome que a planilha e o sistema usam; o texto ao lado é só o que a pessoa lê -->
           <label class="opt"><input class="sr" type="radio" name="decisao" value="Sou visitante"><span class="txt">Sou visitante</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
           <label class="opt"><input class="sr" type="radio" name="decisao" value="Aceitei a Jesus"><span class="txt">Aceitei a Jesus</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
           <label class="opt"><input class="sr" type="radio" name="decisao" value="Me reconciliei"><span class="txt">Quero me reconciliar</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
           <label class="opt"><input class="sr" type="radio" name="decisao" value="Quero ser membro"><span class="txt">Quero ser membro AD&nbsp;Brás</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
         </div>
-        <p class="footer err-foot" id="decisao-err" role="alert" hidden></p>
 
         <!-- LGPD. Se o texto da autorização mudar, aumente o número em value: a planilha guarda qual texto a pessoa aceitou -->
         <h2 class="group-title" id="g-lgpd">Autorização · LGPD</h2>
@@ -416,16 +415,16 @@ body::before{
   };
   const val = k => $(`#${k}`).value.trim();
   function setError(key, msg) {
-    if (key === 'decisao') { const e = $('#decisao-err'); e.textContent = msg; e.hidden = !msg; return; }
     if (key === 'lgpd') { const e = $('#lgpd-err'); e.textContent = msg; e.hidden = !msg; lgpd.setAttribute('aria-invalid', msg ? 'true' : 'false'); return; }
     const row = form.querySelector(`[data-field="${key}"]`), e = $(`#${key}-err`), inp = $(`#${key}`);
     e.textContent = msg; e.hidden = !msg; row.classList.toggle('invalid', !!msg);
     inp.setAttribute('aria-invalid', msg ? 'true' : 'false');
   }
   const check = key => { const m = msgs[key](val(key)); setError(key, m); return !m; };
-  // botão só fica disponível com tudo preenchido (o toque antes disso mostra o que falta)
+  // obrigatórios: nome, sobrenome, WhatsApp e a autorização; a decisão pode ficar em branco.
+  // O botão só fica disponível com eles (o toque antes disso mostra o que falta)
   const updateReady = () => {
-    const ready = FIELDS.every(k => !msgs[k](val(k))) && !!decisao() && lgpd.checked;
+    const ready = FIELDS.every(k => !msgs[k](val(k))) && lgpd.checked;
     btn.setAttribute('aria-disabled', String(!ready));
     btnTxt.textContent = txtEnviar();
   };
@@ -436,7 +435,7 @@ body::before{
   };
   const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch (_) {} };
 
-  opts.forEach(i => i.addEventListener('change', () => { setError('decisao', ''); updateReady(); saveDraft(); }));
+  opts.forEach(i => i.addEventListener('change', () => { updateReady(); saveDraft(); }));
   // a autorização não entra no rascunho: a pessoa marca de novo a cada envio
   lgpd.addEventListener('change', () => { setError('lgpd', ''); updateReady(); });
   FIELDS.forEach(k => {
@@ -480,6 +479,7 @@ body::before{
     'Aceitei a Jesus': n => `Que alegria, ${n}! Há festa no céu por você. Nossa equipe vai falar com você pelo WhatsApp.`,
     'Me reconciliei': n => `Que bom ter você de volta, ${n}! Nossa equipe vai falar com você pelo WhatsApp.`,
     'Quero ser membro': n => `Que bom, ${n}! Nossa equipe vai falar com você pelo WhatsApp sobre os próximos passos.`,
+    '': n => `Que bom ter você com a gente, ${n}! Nossa equipe vai falar com você pelo WhatsApp.`,
     [VISITANTE]: n => `Que bom receber você, ${n}! Nossa equipe vai falar com você pelo WhatsApp.`,
   };
 
@@ -488,11 +488,9 @@ body::before{
     formErr.hidden = true;
     const ok = FIELDS.map(check);
     const dec = decisao();
-    if (!dec) setError('decisao', 'Escolha uma das opções.');
     if (!lgpd.checked) setError('lgpd', SEM_ACEITE);
     const firstBad = FIELDS[ok.indexOf(false)];
     if (firstBad) { $(`#${firstBad}`).focus(); return; }
-    if (!dec) { opts[0].focus(); return; }
     if (!lgpd.checked) { lgpd.focus(); return; }
 
     const nome = val('nome').replace(/\s+/g, ' ');
@@ -508,8 +506,9 @@ body::before{
     try {
       await fetch(APP_URL, { method: 'POST', mode: 'no-cors', body, signal: ctrl.signal });
       $('#done-msg').textContent = RESPOSTA[dec](nome.split(' ')[0]);
-      $('#done-tit').textContent = dec === VISITANTE ? 'Cadastro recebido' : 'Decisão registrada';
-      $('#again').textContent = dec === VISITANTE ? 'Fazer outro cadastro' : 'Registrar outra decisão';
+      const cadastro = !dec || dec === VISITANTE;
+      $('#done-tit').textContent = cadastro ? 'Cadastro recebido' : 'Decisão registrada';
+      $('#again').textContent = cadastro ? 'Fazer outro cadastro' : 'Registrar outra decisão';
       clearDraft();
       form.hidden = true; $('#done').hidden = false; $('#done').focus();
     } catch (err) {
@@ -519,7 +518,7 @@ body::before{
   });
 
   $('#again').addEventListener('click', () => {
-    form.reset(); crescer(); FIELDS.forEach(k => setError(k, '')); setError('decisao', ''); setError('lgpd', ''); updateReady();
+    form.reset(); crescer(); FIELDS.forEach(k => setError(k, '')); setError('lgpd', ''); updateReady();
     $('#done').hidden = true; form.hidden = false; $('#nome').focus();
   });
 })();
