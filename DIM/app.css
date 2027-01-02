@@ -595,7 +595,7 @@ html body[data-tela="app"] .proximo #q-genero{font-weight:500}
 .passar span{text-wrap:balance}
 .passar:disabled{opacity:.6;cursor:default}
 .enc .passar{margin-top:14px}
-.enc .enc-dica{margin:10px 0 0;text-align:center}
+:is(.enc,.passo-resumo) .enc-dica{margin:10px 0 0;text-align:center}
 /* duas linhas de texto no botão marcado: um azul mais fechado, para o texto pequeno se ler bem */
 .deps-ops .dep-largo[aria-pressed="true"],.deps-ops .dep-largo[aria-pressed="true"]:hover{background:linear-gradient(180deg,#4560dc,#2b46b8)}
 .enc .passar{scroll-margin-bottom:96px}
@@ -1477,3 +1477,9 @@ body .dlg:has([data-obriga]) #dlg-sim:disabled{border-color:transparent;backgrou
   .quadro-meu:has(.kcol-m-pronto) .kcab{min-height:54px}
 }
 @media (max-width:379px){.disc-ops{grid-template-columns:minmax(0,1fr)}}
+/* ---------- quer se tornar membro: o aviso da Secretaria. Foco das linhas por dentro, para não aparecer cortado ---------- */
+.vai-sec{display:flex;align-items:center;gap:10px;margin:12px 0 0;padding:12px 14px;border:1px solid var(--accent-borda);border-radius:14px;background:var(--accent-tint);font-size:var(--fs-nota);font-weight:650;line-height:1.35;color:var(--accent-txt);text-wrap:balance}
+.vai-sec .ic{width:20px;height:20px;flex:none}
+.ficha .proximo{scroll-margin-top:76px}
+.passo-btn:focus-visible{outline-offset:-3px;border-radius:14px}
+@media (min-width:1024px){.vai-sec{margin-top:8px;padding:8px 10px;border-radius:8px}.vai-sec .ic{width:16px;height:16px}.passo-btn:focus-visible{border-radius:8px}}

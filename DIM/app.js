@@ -23,12 +23,13 @@
   const DECISOES = [ACEITOU, RECONCILIOU, QUER_SER, VISITA];
   const DECISAO_CURTA = { 'Aceitei a Jesus': 'Aceitou Jesus', 'Me reconciliei': 'Reconciliou', 'Quero ser membro': 'Quer ser membro', 'Sou visitante': 'Visitante' };
   const SEM_DECISAO = 'Sem decisão';
-  const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'batizado', 'membro', 'discipulado', 'depto', 'resp', 'integrado', 'opiniao', 'aula', 'disc_resp', 'sec_resp', 'membrada', 'segue', 'motivo', 'mora', 'igreja', 'atendente', 'atualizado', 'nasc', 'editado', 'vem', 'genero'];
+  const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'batizado', 'membro', 'quer', 'discipulado', 'depto', 'resp', 'integrado', 'opiniao', 'aula', 'disc_resp', 'sec_resp', 'membrada', 'segue', 'motivo', 'mora', 'igreja', 'atendente', 'atualizado', 'nasc', 'editado', 'vem', 'genero'];
   const COMENTARIO_MAX = 1000;
   const NINGUEM = '\u0000ninguem';
   const SEM_DEP = '\u0000sem';
-  // "Membro AD Brás" é a resposta de quem não vai para outro departamento (só quer congregar na sede): cai na Secretaria
-  const MEMBRO = 'Membro AD Brás';
+  // a opção de quem não vai para um departamento. Se a pessoa quer se tornar membro, fica só com a Secretaria; se não, o
+  // atendimento termina ali
+  const CONGREGA = 'Só quer congregar na AD Brás';
   const SECRETARIA = 'Secretaria';
   const DISCIPULADO = 'Discipulado/Batismo';
   // quem da equipe atende cada pessoa (Comigo, Sem atendente, passar o atendimento, números por pessoa da equipe).
@@ -44,9 +45,9 @@
   const noMeuQuadro = () => !S.geral || (ehSecretaria() && S.aba === 'deps');
   const daCasa = p => !S.admin && !!S.depto && (ehSecretaria() ? temSec(p) : meuDisc() ? temDisc(p) : encaminhada(p) && p.depto === S.depto);
   // A Secretaria é um fluxo à parte: aguardando atendimento, em atendimento (agora já é membro?) e Já Membros, que fica como
-  // histórico. Só quem já é membro pode entrar também em um departamento: aparece nos dois, cada um com as respostas dele.
+  // histórico. Quem quer se tornar membro pode ir também para um departamento: aparece nos dois, cada um com as respostas dele.
   // temSec: está ou esteve com ela; emOutro: também está em um departamento; naSec: o que vale na tela é o fluxo dela
-  const temSec = p => p.fica !== 'Não' && (p.depto === SECRETARIA || !!p.sec_resp || !!p.membrada);
+  const temSec = p => p.fica !== 'Não' && (p.depto === SECRETARIA || !!p.sec_resp || !!p.membrada || (p.quer === 'Sim' && !!p.depto));
   const emOutro = p => temSec(p) && !!p.depto && p.depto !== SECRETARIA;
   const naSec = p => !meuDisc() && temSec(p) && (!emOutro(p) || ehSecretaria());
   // o Discipulado tem o ícone de um livro, a Secretaria o de uma prancheta com a ficha, e os outros o de um prédio
@@ -110,6 +111,7 @@
     { k: 'batizado', curto: 'Já é batizada', q: 'A pessoa já é batizada?', tipo: 'simnao', se: p => p.fica === 'Sim' && p.aula !== BATIZADO }, // depois do batismo no Discipulado, vale o que foi marcado lá
     { k: 'discipulado', curto: 'Precisa do discipulado', q: 'A pessoa precisa passar pelo discipulado?', tipo: 'simnao', se: p => p.fica === 'Sim' && p.decisao === RECONCILIOU },
     { k: 'membro', curto: 'Já é membro da AD Brás', q: 'A pessoa já é membro da AD Brás?', tipo: 'simnao', se: p => p.fica === 'Sim' && p.membrada !== 'Sim' }, // depois que a Secretaria membra, vale a resposta dela
+    { k: 'quer', curto: 'Quer se tornar membro', q: p => quemE(p) + ' quer se tornar um membro?', tipo: 'simnao', se: p => p.fica === 'Sim' && p.membro === 'Não' && p.membrada !== 'Sim' },
     { k: 'depto', curto: 'Departamento', q: 'Qual o departamento de interesse?', tipo: 'depto', se: p => p.fica === 'Sim' },
     { k: 'resp', curto: p => (daCasa(p) ? 'Quem atende' : 'Atende no departamento'), q: 'Quem está atendendo a pessoa no departamento?', tipo: 'texto', max: 80, dica: 'Nome de quem atende', se: p => p.fica === 'Sim' && !naSec(p) && !(meuDisc() && foiDisc(p)) && !!(p.depto || p.resp) },
     { k: 'aula', curto: 'Etapa do discipulado', q: 'Em que etapa a pessoa está?', tipo: 'simnao', rot: { 'Em aula': 'Em aula', 'Pronto para batizar': 'Pronto para batizar', [BATIZADO]: 'Batizados' }, se: p => temDisc(p) && !!p.aula },
@@ -127,10 +129,10 @@
   // nesse caso, escreve o porquê. Também completa o
   // batismo e se já é membro; as outras respostas ele só vê (o servidor também confere)
   const PASSOS_DEPTO = ['aula', 'integrado', 'opiniao'];
-  const ANTERIORES = ['boas', 'resposta', 'fica', 'batizado', 'discipulado', 'membro', 'depto'];
+  const ANTERIORES = ['boas', 'resposta', 'fica', 'batizado', 'discipulado', 'membro', 'quer', 'depto'];
   // as perguntas da Secretaria. O departamento que ela escolheu só muda enquanto ninguém de lá recebeu a pessoa
   const PASSOS_SEC = ['sec_resp', 'membrada', 'segue'];
-  const deptoMuda = p => ['batizado', 'membro'].concat(!naSec(p) ? ['resp'].concat(PASSOS_DEPTO) : emOutro(p) && p.resp ? ['sec_resp', 'membrada'] : PASSOS_SEC);
+  const deptoMuda = p => ['batizado', 'membro', 'quer'].concat(!naSec(p) ? ['resp'].concat(PASSOS_DEPTO) : emOutro(p) && p.resp ? ['sec_resp', 'membrada'] : PASSOS_SEC);
   const passoDe = k => PASSOS.find(q => q.k === k);
   const pergunta = (p, q) => (typeof q.q === 'function' ? q.q(p) : q.q);
   // homem ou mulher é marcado pela equipe; sem a marca, o sistema não adivinha
@@ -338,7 +340,7 @@
     if (!S.geral) return p.resp ? 'dep' : 'encaminhar'; // no departamento, a jornada começa quando a pessoa chega
     // a aba Encaminhar é só de quem voltou do Discipulado ou da Secretaria. Quem ainda está com o atendimento fica em Em conversa
     // até ser encaminhado, direto pela ficha
-    if (p.fica === 'Sim') return voltou(p) ? 'encaminhar' : p.depto ? 'dep' : 'conversa';
+    if (p.fica === 'Sim') return voltou(p) ? 'encaminhar' : p.depto || soCongrega(p) ? 'dep' : 'conversa';
     if (p.resposta === 'Sim') return 'conversa';
     if (p.boas === 'Sim') return 'aguardando';
     return daEntrevista(p) ? 'entrevistas' : 'decisoes';
@@ -350,9 +352,10 @@
     if (p.fica === 'Não') return !p.motivo ? 'motivo' : !p.mora ? 'mora' : !p.igreja ? 'igreja' : '';
     if (p.fica === 'Sim') {
       if (p.depto) return voltou(p) ? 'segue' : doDepto(); // batismo e membro que ficaram sem resposta se completam na jornada
+      if (soCongrega(p)) return '';
       if (!p.batizado && !ehBatizado(p)) return 'batizado';
       if (p.decisao === RECONCILIOU && !p.discipulado) return 'discipulado';
-      return !p.membro ? 'membro' : 'depto';
+      return !p.membro ? 'membro' : p.membro === 'Não' && !p.quer ? 'quer' : 'depto';
     }
     if (p.resposta === 'Sim') return 'fica';
     if (p.boas === 'Sim') return 'resposta';
@@ -368,6 +371,7 @@
       case 'batizado': return 'Perguntar se é batizada';
       case 'discipulado': return 'Ver se precisa do discipulado';
       case 'membro': return 'Perguntar se já é membro';
+      case 'quer': return 'Perguntar se quer ser membro';
       case 'depto': return 'Escolher o departamento';
       case 'resp': return 'Integre ao Departamento';
       case 'aula': return etapaDisc(p) === 'batizados' ? 'Finalizar o atendimento' : SITUACAO_DISC[etapaDisc(p)];
@@ -379,7 +383,7 @@
       case 'motivo': return 'Anotar o motivo';
       case 'mora': return 'Anotar onde mora';
       case 'igreja': return 'Anotar para qual igreja vai';
-      default: return p.fica === 'Não' ? 'Não vai ficar' : saiu(p) ? naDisc(p) ? 'Não continuou' : 'Não vai continuar' : naSec(p) ? 'Já é membro' : naDisc(p) ? 'Discipulado concluído' : 'Integrado em ' + p.depto;
+      default: return p.fica === 'Não' ? 'Não vai ficar' : soCongrega(p) ? 'Só quer congregar' : saiu(p) ? naDisc(p) ? 'Não continuou' : 'Não vai continuar' : naSec(p) ? 'Já é membro' : naDisc(p) ? 'Discipulado concluído' : 'Integrado em ' + p.depto;
     }
   }
   const concluida = p => falta(p) === '';
@@ -390,12 +394,18 @@
   const soVer = p => (S.geral ? !S.admin && encaminhada(p) && !daCasa(p) : p.depto !== S.depto);
   // ainda espera alguém da equipe geral: quem já foi para um departamento é cuidado por lá
   const semAtendente = p => !p.atendente && !concluida(p) && !encaminhada(p);
+  // não vai para um departamento: o atendimento terminou em "Só quer congregar"
+  const soCongrega = p => p.fica === 'Sim' && !p.depto && p.segue === 'Não';
+  // a opção da lista em que a pessoa está, e para onde cada opção leva ('' = termina sem encaminhar)
+  const opcaoDe = p => (p.depto === SECRETARIA || soCongrega(p) ? CONGREGA : p.depto);
+  const destino = (p, d) => (d !== CONGREGA ? d : p.quer === 'Sim' ? SECRETARIA : '');
+  // continua com a Secretaria ao entrar em um departamento. Quem marcou no cadastro que quer ser membro e já está lá, também
+  const ficaSec = p => p.quer === 'Sim' || !!p.sec_resp || !!p.membrada || (p.depto === SECRETARIA && !p.quer && p.membro !== 'Sim' && p.decisao === QUER_SER);
   // o departamento sugerido na hora de escolher, e o porquê; a equipe pode escolher outro
   function recomendado(p) {
     const r = p.decisao === ACEITOU && p.aula !== BATIZADO ? [DISCIPULADO, 'Recomendado para quem aceitou Jesus']
       : naoBatizado(p) ? [DISCIPULADO, 'Recomendado para quem não é batizado']
-        : p.decisao === RECONCILIOU && p.discipulado === 'Sim' && p.aula !== BATIZADO ? [DISCIPULADO, 'Recomendado: precisa do discipulado']
-          : p.membro === 'Sim' ? [SECRETARIA, 'Recomendado para quem já é membro. Vai para a Secretaria'] : null;
+        : p.decisao === RECONCILIOU && p.discipulado === 'Sim' && p.aula !== BATIZADO ? [DISCIPULADO, 'Recomendado: precisa do discipulado'] : null;
     return r && S.deps.indexOf(r[0]) >= 0 ? { dep: r[0], txt: r[1] } : null;
   }
   const atrasado = p => !!p.quando && diasDesde(p.quando) >= 30 && !concluida(p);
@@ -481,6 +491,7 @@
   const escolhaSec = p => (S.enc && S.enc.id === p.id ? S.enc : emOutro(p) && !doDisc(p) ? { id: p.id, abre: true, dep: p.depto } : { id: p.id, abre: !p.segue && !!recSec(p), dep: p.segue ? '' : recSec(p) });
   // já é membro: respondeu antes que sim, ou a Secretaria membrou depois
   const ehMembro = p => p.membro === 'Sim' || p.membrada === 'Sim';
+  const querMembro = p => p.quer === 'Sim' || (p.decisao === QUER_SER && p.quer !== 'Não'); // respondeu à equipe ou marcou no cadastro
   const chegadaEm = (p, f) => desdeEm(p, f) || p.quando;
   // o evento em que a pessoa chegou: todo mundo até o fim de janeiro de 2027, pelo QR Code ou pela lista de decisões.
   // Quando vier outro evento, ele entra aqui com as datas dele; quem chegar fora de um evento não mostra a linha
@@ -1041,8 +1052,8 @@
     const quadro = h('div', { class: 'quadro' });
     ETAPAS.filter(et => et.k !== 'encaminhar' || !ehSecretaria()).forEach(et => {
       const doGrupo = lista.filter(p => etapa(p) === et.k).sort(porRecente);
-      const pronto = p => et.k === 'dep' && integrada(p) && !(naDisc(p) && faltaDisc(p)) && (concluida(p) || soVer(p));
-      const cartoes = doGrupo.map(p => pronto(p) ? cartao(p, naSec(p) ? 'Já é membro' : naDisc(p) ? 'Discipulado concluído' : 'Integrado', 'feito', tagsDepto(p)) : cartao(p, proximoTexto(p), '', tagsDepto(p)));
+      const pronto = p => et.k === 'dep' && !soCongrega(p) && integrada(p) && !(naDisc(p) && faltaDisc(p)) && (concluida(p) || soVer(p));
+      const cartoes = doGrupo.map(p => pronto(p) ? cartao(p, naSec(p) ? 'Já é membro' : naDisc(p) ? 'Discipulado concluído' : 'Integrado', 'feito', tagsDepto(p)) : cartao(p, proximoTexto(p), soCongrega(p) ? 'feito' : '', tagsDepto(p)));
       quadro.append(coluna(et.k, et.nome, iconeEtapa(et.k), cartoes,
         (!S.tag && !ehSecretaria() && et.vazia) || 'Ninguém nesta etapa'));
     });
@@ -1064,8 +1075,8 @@
     const parte = (k, nome, ic, quem, vazia, sub) => quadro.append(coluna(k, nome, icone(ic, 'kcab-ic'), lista.filter(quem).sort(porRecente)
       .map(p => cartao(p, (sub || textoChegada)(p), '', tagRecebeu(p, fluxoDep(S.depto)))), vazia));
     if (sec) {
-      parte('m-aguardando', 'Aguardando atendimento', 'circle-dashed', p => etapaSec(p) === 'aguardando', 'Ninguém aguardando agora');
-      parte('m-atendimento', 'Em atendimento', 'message-circle', p => etapaSec(p) === 'atendimento', 'Ninguém em atendimento agora', p => (p.membrada ? 'Ainda não é membro' : textoChegada(p)));
+      parte('m-aguardando', 'Aguardando atendimento', 'circle-dashed', p => etapaSec(p) === 'aguardando', 'Ninguém aguardando agora', p => (emOutro(p) ? textoMembro(p) : textoChegada(p)));
+      parte('m-atendimento', 'Em atendimento', 'message-circle', p => etapaSec(p) === 'atendimento', 'Ninguém em atendimento agora', p => (p.membrada ? 'Ainda não é membro' : emOutro(p) ? textoMembro(p) : textoChegada(p)));
       parte('m-membros', 'Já Membros', 'circle-check', p => etapaSec(p) === 'membros', 'Ninguém por aqui ainda', textoMembro);
     } else if (S.depto === DISCIPULADO) {
       const na = k => p => etapaDisc(p) === k;
@@ -1189,15 +1200,16 @@
     }
     if (q.tipo === 'depto') {
       const g = h('div', { class: 'deps-ops', role: 'group', 'aria-labelledby': rot });
-      // o recomendado vem primeiro e "Membro AD Brás" (que vai para a Secretaria) por último, os dois na largura toda
+      // o recomendado vem primeiro e "Só quer congregar" por último, os dois na largura toda
       const rec = recomendado(p);
-      const marcado = S.dest && S.dest.id === p.id && S.dest.dep !== p.depto ? S.dest.dep : '';
-      const peso = d => (rec && d === rec.dep ? 0 : d === SECRETARIA ? 2 : 1);
-      S.deps.map((d, i) => [d, i]).sort((x, y) => peso(x[0]) - peso(y[0]) || x[1] - y[1]).forEach(([d, i]) => {
-        const nota = rec && d === rec.dep ? rec.txt : d === SECRETARIA ? 'Vai para a Secretaria: só quer congregar na sede' : '';
-        const nome = d === SECRETARIA ? MEMBRO : d.replace('/', '/\u200b'); // nome com barra pode quebrar depois dela
+      const atual = opcaoDe(p);
+      const marcado = S.dest && S.dest.id === p.id && S.dest.dep !== atual ? S.dest.dep : '';
+      const peso = d => (rec && d === rec.dep ? 0 : d === CONGREGA ? 2 : 1);
+      S.deps.filter(d => d !== SECRETARIA).concat(CONGREGA).map((d, i) => [d, i]).sort((x, y) => peso(x[0]) - peso(y[0]) || x[1] - y[1]).forEach(([d, i]) => {
+        const nota = rec && d === rec.dep ? rec.txt : d !== CONGREGA ? '' : p.quer === 'Sim' || p.depto === SECRETARIA ? 'Fica só com a Secretaria' : 'Fica sem departamento';
+        const nome = d.replace('/', '/\u200b'); // nome com barra pode quebrar depois dela
         g.append(h('button', {
-          type: 'button', class: 'dep-op' + (nota ? ' dep-largo' : '') + (rec && d === rec.dep ? ' dep-rec' : ''), 'aria-pressed': String((marcado || p.depto) === d),
+          type: 'button', class: 'dep-op' + (nota ? ' dep-largo' : '') + (rec && d === rec.dep ? ' dep-rec' : ''), 'aria-pressed': String((marcado || atual) === d),
           'data-acao': 'dep-marca', 'data-valor': d, 'data-foco': onde + '-dep-' + i,
         }, nota ? [h('span', { text: nome }), h('small', { text: nota })] : nome));
       });
@@ -1206,7 +1218,16 @@
       if (comuns.length % 2) comuns[comuns.length - 1].classList.add('dep-fim');
       // valor escrito direto na planilha, fora da lista: aparece, mas não se escolhe por aqui
       if (p.depto && S.deps.indexOf(p.depto) < 0) g.append(h('span', { class: 'dep-op fora', 'aria-pressed': 'true', text: p.depto }));
-      return marcado ? h('div', null, [g, passoResumo(p, onde, 'dep-ir')]) : g; // marcou: aparece o resumo, com o botão
+      if (!marcado) return g;
+      // marcou: aparece o resumo, com o botão. Quem só quer congregar não vai para ninguém, e o atendimento termina ali
+      const vai = destino(p, marcado);
+      const nomeVai = comArtigo(vai).replace('/', '/\u200b');
+      return h('div', null, [g, vai ? passoResumo(p, onde, 'dep-ir', vai === SECRETARIA ? 'A pessoa vai para a Secretaria, para se tornar membro.'
+        : !ficaSec(p) ? '' : p.depto === SECRETARIA ? 'A pessoa vai para ' + nomeVai + ' e continua na Secretaria.' : 'A pessoa vai para ' + nomeVai + ' e também para a Secretaria.')
+        : h('div', { class: 'passo-resumo' }, [
+          h('button', { type: 'button', class: 'passar passar-cta', 'data-acao': 'dep-ir', 'data-foco': onde + '-dep-ir' }, [h('span', { text: 'Finalizar atendimento' }), icone('check')]),
+          h('p', { class: 'proximo-dica enc-dica', text: 'A pessoa fica na AD Brás, sem ir para um departamento.' }),
+        ])]);
     }
     const multi = !!q.multi;
     const campo = h(multi ? 'textarea' : 'input', {
@@ -1221,7 +1242,7 @@
     ]);
   }
 
-  const valorPasso = (p, q) => (q.k === 'aula' && foiDisc(p) ? 'Batizados' + (p.disc_resp ? ', com ' + p.disc_resp : '') : q.rot ? q.rot[p[q.k]] || '' : q.k === 'segue' && emOutro(p) && !doDisc(p) ? p.depto : p[q.k]);
+  const valorPasso = (p, q) => (q.k === 'depto' && soCongrega(p) ? 'Só quer congregar' : q.k === 'aula' && foiDisc(p) ? 'Batizados' + (p.disc_resp ? ', com ' + p.disc_resp : '') : q.rot ? q.rot[p[q.k]] || '' : q.k === 'segue' && emOutro(p) && !doDisc(p) ? p.depto : p[q.k]);
   function iconePasso(p, q, agora) {
     if (agora) return iconeEtapa(etapa(p), 'p-ic agora');
     const v = q.rot ? p[q.k] : valorPasso(p, q);
@@ -1398,9 +1419,11 @@
       corpo.append(h('section', { class: 'proximo', 'aria-label': 'Próximo passo', 'aria-busy': S.salvando[p.id + '|' + q.k] || (q.k === 'segue' && S.salvando[p.id + '|depto']) ? 'true' : null }, [
         h('p', { class: 'proximo-rot' }, [iconeEtapa(etapa(p)), 'Próximo passo']),
       ].concat(prox === 'boas' ? etapaInicial(p, q) : [
+        prox === 'depto' && p.quer === 'Sim' ? h('p', { class: 'vai-sec' }, [icone('clipboard-list'), h('span', { text: 'A pessoa será encaminhada para a Secretaria' })]) : null,
         h('h3', { class: 'proximo-q', id: 'q-prox-' + q.k, text: pergunta(p, q) }),
         prox === 'resposta' && p.resposta === 'Não' ? h('p', { class: 'proximo-dica', text: 'Ainda sem resposta. Vale tentar de novo pelo WhatsApp ou ligar.' }) : null,
         prox === 'membrada' && p.membrada ? h('p', { class: 'proximo-dica', text: 'Ainda não é membro. Quando for, toque em Sim.' }) : null,
+        prox === 'quer' && p.decisao === QUER_SER ? h('p', { class: 'proximo-dica', text: 'No cadastro, a pessoa marcou que quer ser membro.' }) : null,
         voltou(p) ? h('p', { class: 'proximo-dica', text: doDisc(p) ? 'Veio do Discipulado, com o batismo concluído.' : 'Veio da Secretaria: já é membro.' }) : null,
         (prox === 'depto' || prox === 'segue') && formDe(p) && formDe(p).qual ? h('p', { class: 'proximo-dica', text: 'No formulário, a pessoa escolheu: ' + formDe(p).qual + '.' }) : null,
         controle(p, q, 'prox'),
@@ -1413,6 +1436,8 @@
         h('div', null, daIgreja ? [
           h('b', { text: 'Não vai ficar na AD Brás' }), h('span', { text: p.motivo }),
           h('span', { text: 'Mora em ' + p.mora }), h('span', { text: 'Vai para ' + p.igreja }),
+        ] : soCongrega(p) ? [
+          h('b', { text: CONGREGA }), h('span', { text: 'Não vai entrar em um departamento' }),
         ] : naSec(p) ? [
           h('b', { text: 'Já é membro' }), p.sec_resp ? h('span', { text: 'Atendimento com ' + p.sec_resp }) : null,
           h('span', { text: textoMembro(p) + (emOutro(p) && p.deptoEm ? ', desde ' + dataBr(p.deptoEm) : '') }),
@@ -1503,7 +1528,7 @@
       if (naSec(p)) grupo('Na Secretaria', ['membrada', 'segue'].filter(k => k !== prox && visivel(k) && valorPasso(p, passoDe(k))));
       else if (!prox || prox === 'retomar') grupo(naDisc(p) ? 'No Discipulado' : 'No departamento', PASSOS_DEPTO.filter(visivel));
       if (!naSec(p) && temSec(p)) grupo('Na Secretaria', ['sec_resp', 'membrada'].filter(k => p[k])); // o departamento só vê
-      grupo('Respostas anteriores', ANTERIORES.filter(k => visivel(k) && !(k === 'depto' && naSec(p) && emOutro(p))));
+      grupo('Respostas anteriores', ANTERIORES.filter(k => visivel(k) && !(k === 'depto' && naSec(p) && emOutro(p) && p.membrada === 'Sim')));
     }
 
     corpo.append(...blocoComentarios(p, ver));
@@ -1911,7 +1936,9 @@
     let certo = false;
     const chave = id + '|' + campo;
     const recomeca = campo === 'depto' && !!de && !!p.resp; // mudou de departamento: quem recebeu e a integração eram do outro
-    const tambem = campo === 'depto' && de === SECRETARIA && !!para && temSec(p) && !!(p.sec_resp || p.membrada); // continua na Secretaria
+    const tambem = campo === 'depto' && de === SECRETARIA && !!para && ficaSec(p); // continua na Secretaria
+    const nosDois = campo === 'depto' && !de && !!para && para !== SECRETARIA && p.quer === 'Sim'; // vai para o departamento e para a Secretaria
+    const vaiSec = campo === 'quer' && para === 'Sim' && !!p.depto && !temSec(p); // já está em um departamento, e agora também com a Secretaria
     const veioDisc = campo === 'depto' && !!para && de === DISCIPULADO && voltou(p); // terminou o Discipulado, e o DIM encaminhou
     p[campo] = para; // a tela já mostra a mudança; se não salvar, volta
     if (S.editando === campo) S.editando = '';
@@ -1934,7 +1961,7 @@
           else if (veioDisc) aviso('Salvo. A pessoa foi para ' + comArtigo(para), 'Desfazer', () => { const q = achar(id); if (q && q.depto === para) salvar(q, 'depto', '', true); });
           else if (tambem && soAtende()) aviso('Salvo. A pessoa está também em ' + para, null, null, 5000); // dali em diante, só o departamento ou um ADM muda
           else if (recomeca) aviso(!para ? 'Salvo. A pessoa saiu do departamento' : para === SECRETARIA ? 'Salvo. Agora a pessoa está com a Secretaria' : 'Salvo. Em ' + para + ', a integração começa do zero', null, null, 6000);
-          else if (msgOk !== false) aviso(msgOk || (tambem ? 'Salvo. A pessoa está também em ' + para : 'Salvo'), 'Desfazer', () => { const q = achar(id); if (q && q[campo] === para) salvar(q, campo, de, true); });
+          else if (msgOk !== false) aviso(msgOk || (tambem ? 'Salvo. A pessoa está também em ' + para : nosDois ? 'Salvo. A pessoa foi para ' + comArtigo(para) + ' e para a Secretaria' : vaiSec ? 'Salvo. A pessoa está também na Secretaria' : 'Salvo'), 'Desfazer', () => { const q = achar(id); if (q && q[campo] === para) salvar(q, campo, de, true); });
         } else if (r.erro === 'conflito' && r.pessoa) {
           trocar(r.pessoa);
           const outro = campo === 'atendente' && para === S.eu && typeof r.pessoa.atendente === 'string' && r.pessoa.atendente !== S.eu ? r.pessoa.atendente : '';
@@ -1989,7 +2016,7 @@
   // antes de abrir a conversa ou a ligação, confere se a pessoa continua como está na tela. Quem ainda não tem ninguém já fica com
   // quem tocou: se dois tocarem juntos, o servidor só deixa um, e o outro é avisado antes de mandar a mensagem
   const LISTA_FRESCA = 8000;
-  const retrato = p => ['atendente', 'boas', 'resposta', 'fica', 'depto', 'resp', 'integrado', 'aula', 'sec_resp', 'membrada'].map(k => p[k]).join('|');
+  const retrato = p => ['atendente', 'boas', 'resposta', 'fica', 'depto', 'resp', 'integrado', 'aula', 'quer', 'sec_resp', 'membrada'].map(k => p[k]).join('|');
   let liberado = { id: '', ate: 0 };
   // ainda no atendimento geral, com outra pessoa da equipe (quem já foi para um departamento é cuidado por lá)
   const comOutro = p => atende() && !!p.atendente && p.atendente !== S.eu && !encaminhada(p) && !concluida(p);
@@ -2586,11 +2613,11 @@
     };
   }
 
-  // membros: quem quer ser (marcou no cadastro), em que departamento está, e quem já é membro ou batizado (perguntas da ficha)
+  // membros: quem quer ser (marcou no cadastro ou respondeu à equipe), em que departamento está, e quem já é membro ou batizado (perguntas da ficha)
   function cardMembros(F, geral) {
     const dec = S.painel.dec;
     const comQuer = !dec || dec === QUER_SER; // com o filtro em outra decisão, ninguém aqui quer ser membro
-    const quer = F.filter(p => p.decisao === QUER_SER);
+    const quer = F.filter(querMembro);
     const ficam = F.filter(p => !saiu(p));
     const ja = ficam.filter(ehMembro);
     const bat = ficam.filter(ehBatizado);
@@ -2620,7 +2647,7 @@
   }
 
   const NOTA_DISC = 'Quem terminou o Discipulado e foi para um departamento conta nos dois.';
-  const NOTA_DOIS = 'Quem já é membro e entrou em um departamento conta na Secretaria e nele.';
+  const NOTA_DOIS = 'Quem está na Secretaria e também em um departamento conta nos dois.';
 
   // painel de um departamento: só as pessoas dele, contadas pela data em que chegaram. Nada do total da igreja aparece.
   function renderPainelDep(dep, per) {
@@ -2647,12 +2674,13 @@
     const foram = total - integ - espera - calados;
     const nSec = k => F.filter(p => etapaSec(p) === k).length;
     const nosDois = sec ? F.filter(emOutro).length : 0;
+    const membrosDois = sec ? F.filter(p => feita(p) && emOutro(p)).length : 0;
     const semDizer = sec ? F.filter(p => faltaSec(p) === 'segue').length : 0;
     const kpis = h('div', { class: 'kpis ' + (sec ? 'kpis-4' : 'kpis-6') }, sec ? [
       kpi('Encaminhados à Secretaria', total, 'heroi', null, per.txt),
       kpi('Aguardando atendimento', nSec('aguardando'), nSec('aguardando') ? 'alerta' : '', nSec('aguardando') ? 'triangle-alert' : null, nSec('aguardando') ? 'sem quem atende anotado' : 'ninguém esperando'),
       kpi('Em atendimento', nSec('atendimento'), '', null, 'ver se agora já é membro'),
-      kpi('Já Membros', integ, '', null, semDizer ? semDizer + ' sem dizer se vai entrar em departamento' : nosDois ? nosDois + ' também em um departamento' : integ ? 'histórico da Secretaria' : 'ninguém ainda'),
+      kpi('Já Membros', integ, '', null, semDizer ? semDizer + ' sem dizer se vai entrar em departamento' : membrosDois ? membrosDois + ' também em um departamento' : integ ? 'histórico da Secretaria' : 'ninguém ainda'),
     ] : disc ? [
       kpi('Encaminhados ao Discipulado', total, 'heroi', null, per.txt),
       kpi('Iniciar discipulado', nDisc('iniciar'), nDisc('iniciar') ? 'alerta' : '', nDisc('iniciar') ? 'triangle-alert' : null, nDisc('iniciar') ? 'esperando começar' : 'ninguém esperando'),
@@ -2874,7 +2902,7 @@
   // as mesmas pessoas em lista, uma por linha, com todas as respostas e filtro em cada coluna
   function folhaPessoas(gente) {
     const cab = [['Nome', 30], ['WhatsApp', 18], ['Homem ou mulher', 12], ['Decisão', 17], ['Data da decisão', 13], ['Horário', 10], ['Momento do culto', 18], ['Também preencheu', 38], ['Etapa', 27], ['Boas-vindas', 13], ['Respondeu', 12], ['Vai ficar', 10],
-      ['Batizado', 11], ['Precisa do discipulado', 14], ['Membro da AD Brás', 13], ['Departamento', 22], ['Atende no departamento', 24], ['Integração', 24], ['Por quê (integração)', 40], ['Na Secretaria', 34], ['Por que não vai ficar', 34], ['Onde mora', 24], ['Para qual igreja vai', 26], ['Já aceitou a Jesus (visitante)', 16], ['De qual igreja é (visitante)', 26], ['Comentários', 44], ['Lista', 26]];
+      ['Batizado', 11], ['Precisa do discipulado', 14], ['Membro da AD Brás', 13], ['Quer ser membro', 13], ['Departamento', 22], ['Atende no departamento', 24], ['Integração', 24], ['Por quê (integração)', 40], ['Na Secretaria', 34], ['Por que não vai ficar', 34], ['Onde mora', 24], ['Para qual igreja vai', 26], ['Já aceitou a Jesus (visitante)', 16], ['De qual igreja é (visitante)', 26], ['Comentários', 44], ['Lista', 26]];
     return {
       nome: 'Lista completa', larguras: cab.map(c => c[1]), congelar: 1, filtro: true,
       linhas: [cab.map(c => cel(c[0], 'cab'))].concat(gente.map(p => {
@@ -2882,7 +2910,7 @@
         const nao = p.fica === 'Não';
         const f = formDe(p) || {};
         return [cel(p.nome, 'longo'), cel(p.whats), cel(p.genero), cel(DECISAO_CURTA[p.decisao] || p.decisao), celData(p.quando), cel(p.quando ? horaMin(p.quando) : ''), cel(MOMENTO[momento(p)] || ''), cel(p.antes.map(a => (daEntrevista(a) ? 'QR Code, ' : 'Decisões, ') + quandoAntes(a) + ', ' + marcouAntes(a)).join('; '), 'longo'), cel(nomeEtapa(etapa(p)), 'longo'),
-          cel(p.boas), cel(p.resposta), cel(p.fica), cel(fica ? ehBatizado(p) ? 'Sim' : p.batizado : ''), cel(fica && p.decisao === RECONCILIOU ? p.discipulado : ''), cel(fica ? ehMembro(p) ? 'Sim' : p.membro : ''), cel(fica ? p.depto : ''), cel(fica ? p.resp : '', 'longo'), cel(fica && p.depto && !naSec(p) ? situacaoDep(p) : ''), cel(fica ? p.opiniao : '', 'longo'), cel(fica && temSec(p) ? SITUACAO_SEC[etapaSec(p)] + (p.sec_resp ? ', com ' + p.sec_resp : '') : '', 'longo'),
+          cel(p.boas), cel(p.resposta), cel(p.fica), cel(fica ? ehBatizado(p) ? 'Sim' : p.batizado : ''), cel(fica && p.decisao === RECONCILIOU ? p.discipulado : ''), cel(fica ? ehMembro(p) ? 'Sim' : p.membro : ''), cel(fica && !ehMembro(p) ? p.quer : ''), cel(!fica ? '' : soCongrega(p) ? 'Só quer congregar' : p.depto), cel(fica ? p.resp : '', 'longo'), cel(fica && p.depto && !naSec(p) ? situacaoDep(p) : ''), cel(fica ? p.opiniao : '', 'longo'), cel(fica && temSec(p) ? SITUACAO_SEC[etapaSec(p)] + (p.sec_resp ? ', com ' + p.sec_resp : '') : '', 'longo'),
           cel(nao ? p.motivo : '', 'longo'), cel(nao ? p.mora : '', 'longo'), cel(nao ? p.igreja : '', 'longo'), cel(f.aceitou || ''), cel(f.igreja || '', 'longo'), cel(comentariosTexto(p), 'longo'), cel(p.origem, 'longo')];
       })),
     };
@@ -4115,15 +4143,22 @@
       // o Atendimento (e o ADM) escolhe o departamento do mesmo jeito: marca, escreve o resumo e encaminha
       if (acao === 'dep-marca') {
         const d = alvo.dataset.valor;
+        const atual = opcaoDe(p);
         const marcado = S.dest && S.dest.id === p.id ? S.dest.dep : '';
-        if (d === p.depto && !marcado) { responder(p, 'depto', ''); return; } // tocar de novo no departamento em que a pessoa já está desmarca
-        S.dest = d === p.depto || d === marcado ? null : { id: p.id, dep: d };
+        if (d === atual && !marcado) { responder(p, p.depto ? 'depto' : 'segue', ''); return; } // tocar de novo na opção em que a pessoa já está desmarca
+        S.dest = d === atual || d === marcado ? null : { id: p.id, dep: d };
         renderFicha(); mostrarResumo(p);
         return;
       }
       if (acao === 'dep-ir') {
         const d = S.dest && S.dest.id === p.id ? S.dest.dep : '';
-        if (d && d !== p.depto) encaminhar(p, d, (q, para, extra) => { S.dest = null; responder(q, 'depto', para, extra); });
+        const vai = d && destino(p, d);
+        if (vai && vai !== p.depto) encaminhar(p, vai, (q, para, extra) => { S.dest = null; responder(q, 'depto', para, extra); });
+        else if (d && !vai) { // só quer congregar: sai do departamento, se estava em um, e termina
+          S.dest = null;
+          if (p.depto) salvar(p, 'depto', '', false, false);
+          responder(p, 'segue', 'Não');
+        }
         return;
       }
       if (acao === 'enc-ir') {
@@ -4142,7 +4177,17 @@
           if (abria && p.segue === v) { renderFicha(); return; } // já estava em Não: só fecha a lista de departamentos
           if (emOutro(p) && !doDisc(p)) salvar(p, 'depto', SECRETARIA, false, false); // tinha entrado em um, e ninguém de lá recebeu ainda
         }
+        const naLinha = !!alvo.closest('.passo-editor');
         responder(p, c, p[c] === v ? '' : v); // tocar de novo na escolha desmarca
+        // mudando uma resposta na lista, a pergunta que vem por causa dela já abre: não é membro, quer se tornar?, e em qual departamento fica
+        const abre = !naLinha || soVer(p) ? '' : c === 'membro' && p.membro === 'Não' && !p.quer ? 'quer' : c === 'quer' && p.quer === 'Sim' && !daCasa(p) && !emOutro(p) ? 'depto' : '';
+        if (abre) {
+          const noAlto = (abre === 'depto' && !p.depto) || falta(p) === abre; // a pergunta virou o próximo passo: a ficha sobe até ele
+          if (!noAlto) { S.editando = abre; renderFicha(); }
+          const ir = () => mostrar(p, noAlto ? '.proximo' : '.passo-editor', noAlto ? 'start' : 'center');
+          ir();
+          S.fila.then(ir);
+        }
         if (c === 'membrada') { mostrarEnc(p); S.fila.then(() => mostrarEnc(p)); }
         // saiu da etapa inicial: volta ao topo, onde agora estão homem ou mulher, a conversa e a ligação
         if (alvo.classList.contains('passar')) {
