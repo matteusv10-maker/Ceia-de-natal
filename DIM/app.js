@@ -21,6 +21,7 @@
   const [ACEITOU, RECONCILIOU, QUER_SER, VISITA] = ['Aceitei a Jesus', 'Me reconciliei', 'Quero ser membro', 'Sou visitante'];
   const DECISOES = [ACEITOU, RECONCILIOU, QUER_SER, VISITA];
   const DECISAO_CURTA = { 'Aceitei a Jesus': 'Aceitou Jesus', 'Me reconciliei': 'Reconciliou', 'Quero ser membro': 'Quer ser membro', 'Sou visitante': 'Visitante' };
+  const SEM_DECISAO = 'Sem decisão';
   const CAMPOS_TEXTO = ['nome', 'whats', 'fone', 'decisao', 'boas', 'resposta', 'fica', 'batizado', 'membro', 'discipulado', 'depto', 'resp', 'integrado', 'opiniao', 'motivo', 'mora', 'igreja', 'atendente', 'atualizado', 'nasc', 'obs', 'editado', 'vem', 'genero'];
   const OBS_MAX = 1000;
   const NINGUEM = '\u0000ninguem';
@@ -368,7 +369,7 @@
     return jaTinha(p).some(daEntrevista) ? 'Já tinha preenchido o QR Code' : 'Também preencheu o QR Code';
   }
   const quandoAntes = a => (a.quando ? dataBr(a.quando) + ', às ' + horaMin(a.quando) : 'Sem data');
-  const marcouAntes = a => DECISAO_CURTA[a.decisao] || a.decisao || 'Não marcou';
+  const marcouAntes = a => DECISAO_CURTA[a.decisao] || a.decisao || SEM_DECISAO;
   // as respostas do formulário do QR Code: as do próprio card ou as do cadastro que veio junto
   const formDe = p => p.form || (p.antes.find(a => a.form) || {}).form || null;
   // com o mesmo WhatsApp e nome parecido, no mesmo culto: pode ser a mesma pessoa, e quem é da equipe decide
@@ -406,6 +407,10 @@
   const aguarda = p => !p.integrado;
   const situacaoDep = p => (integrada(p) ? 'Integrado' : p.integrado ? 'Não vai ficar' : 'Aguardando integração');
   const chegada = p => p.deptoEm || p.quando;
+  // o evento em que a pessoa chegou: todo mundo até o fim de janeiro de 2027, pelo QR Code ou pela lista de decisões.
+  // Quando vier outro evento, ele entra aqui com as datas dele; quem chegar fora de um evento não mostra a linha
+  const EVENTO = { nome: 'Janeiro Profético 2027', ate: new Date(2027, 1, 1).getTime() };
+  const eventoDe = p => (p.origem === EVENTO.nome || diaCulto(p.quando || p.adicionado || 0) < EVENTO.ate ? EVENTO.nome : '');
   function textoChegada(p) {
     if (!p.deptoEm) return 'Sem data de chegada';
     const d = diasDesde(p.deptoEm);
@@ -444,12 +449,12 @@
     }).sort((a, b) => (a.quando || 0) - (b.quando || 0));
     return o.nome ? o : null;
   }
-  // "primeira vez|departamento"; quem marcou que é visitante traz mais duas: "|já aceitou a Jesus|igreja"
+  // "primeira vez|departamento"; quem respondeu traz mais duas: "|já aceitou a Jesus|igreja"
   function lerForm(vem) {
     const r = vem.split('|');
     if (r.length < 2) return null;
     const dep = limpar(r[1], 40);
-    return { vez: limpar(r[0], 40), dep, qual: dep === 'Não' || dep.indexOf('Sim') === 0 ? '' : dep, visita: r.length > 2, aceitou: limpar(r[2], 10), igreja: limpar(r.slice(3).join(' '), 80) };
+    return { vez: limpar(r[0], 40), dep, qual: dep === 'Não' || dep.indexOf('Sim') === 0 ? '' : dep, aceitou: limpar(r[2], 10), igreja: limpar(r.slice(3).join(' '), 80) };
   }
   const achar = id => S.pessoas.find(p => p.id === id);
   function trocar(pessoa) {
@@ -1068,7 +1073,8 @@
         dado('WhatsApp', p.whats || 'Sem número'),
         p.genero && !inicial ? dado('Homem ou mulher', p.genero) : null, // na etapa inicial, a escolha está logo abaixo
         p.decisao ? dado('Cadastro inicial', p.decisao, DECISOES.indexOf(p.decisao)) : null,
-        p.quando ? dado(p.decisao === VISITA ? 'Visitou em' : 'Decidiu em', dataBr(p.quando) + ' · ' + textoDias(p)) : null,
+        p.quando ? dado(p.decisao === VISITA ? 'Visitou em' : p.decisao ? 'Decidiu em' : 'Preencheu em', dataBr(p.quando) + ' · ' + textoDias(p)) : null,
+        eventoDe(p) ? dado('Evento', eventoDe(p)) : null,
         !daCasa(p) && p.adicionado ? dado('No sistema desde', dataBr(p.adicionado)) : null,
         daCasa(p) && p.deptoEm ? dado('No departamento desde', dataBr(p.deptoEm)) : null,
       ]),
@@ -1161,8 +1167,8 @@
     const linha = (rot, v) => h('div', { class: 'celula' }, h('span', { class: 'cel-txt' }, [h('small', { text: rot }), v]));
     const linhasForm = f => [
       f.vez ? linha('É a primeira vez na AD Brás?', f.vez) : null,
-      f.visita ? linha('Já aceitou a Jesus?', f.aceitou || 'Não respondeu') : null,
-      f.visita && f.aceitou === 'Sim' ? linha('De qual igreja é?', f.igreja || 'Não respondeu') : null,
+      f.aceitou ? linha('Já aceitou a Jesus?', f.aceitou) : null,
+      f.igreja ? linha('De qual igreja é?', f.igreja) : null,
       linha('Quer participar de algum departamento?', f.dep || 'Não marcou'),
     ];
     if (p.form) corpo.append(h('h3', { class: 'g-rot', text: 'Respostas no formulário' }), h('div', { class: 'g g-form' }, linhasForm(p.form)));
@@ -1773,8 +1779,8 @@
   const diaCulto = ms => diaIni(ms - 4 * HORA).getTime(); // a madrugada ainda é do culto da noite
   const momento = p => (!p.quando ? '' : p.quando - diaCulto(p.quando) >= DIVISAO ? 'ape' : 'ini');
 
-  // as decisões, e mais "Não marcou" quando alguém deixou em branco
-  const tiposDe = F => DECISOES.concat(F.some(p => DECISOES.indexOf(p.decisao) < 0) ? [''] : []).map(d => ({ d, rot: DECISAO_CURTA[d] || 'Não marcou', n: G => G.filter(p => (d ? p.decisao === d : DECISOES.indexOf(p.decisao) < 0)).length }));
+  // as decisões, e mais "Sem decisão" quando alguém não marcou nenhuma (no QR Code, quem respondeu que sempre vem)
+  const tiposDe = F => DECISOES.concat(F.some(p => DECISOES.indexOf(p.decisao) < 0) ? [''] : []).map(d => ({ d, rot: DECISAO_CURTA[d] || SEM_DECISAO, n: G => G.filter(p => (d ? p.decisao === d : DECISOES.indexOf(p.decisao) < 0)).length }));
   // preencheu no início do culto e, no final do mesmo culto, tomou uma decisão
   const decidiuNoFinal = p => relevancia(p) < DECISOES.indexOf(VISITA) && momento(p) === 'ape' && p.antes.some(a => a.quando && momento(a) === 'ini' && diaCulto(a.quando) === diaCulto(p.quando));
   const VIROU = 'Preencheram no início e decidiram no final';

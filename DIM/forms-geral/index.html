@@ -166,14 +166,6 @@ body::before{
 .opt:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
 .err-foot{color:var(--danger);min-height:0;text-wrap:balance}
 
-/* Marcar ou não: o quadradinho vazio mostra que é para tocar */
-.sel{padding:0 52px}
-.sel .box{position:absolute;right:14px;top:50%;width:24px;height:24px;margin-top:-12px;border-radius:7px;border:1.5px solid var(--label-2);display:grid;place-items:center;transition:background .15s,border-color .15s}
-.sel .box svg{width:13px;height:13px;color:#fff;opacity:0;transform:scale(.6);transition:opacity .15s,transform .25s var(--ease)}
-.sel input:checked ~ .box{background:var(--accent);border-color:var(--accent)}
-.sel input:checked ~ .box svg{opacity:1;transform:none}
-.sel input[aria-invalid="true"] ~ .box{border-color:var(--danger)}
-
 /* Departamentos: a lista abre logo abaixo da pergunta */
 .deptos{position:relative;padding:12px 12px 14px;background:var(--accent-tint);animation:abre .3s var(--ease) both}
 .deptos-tit{font-size:.824rem;line-height:1.35;color:var(--label-2);text-align:center;padding-bottom:10px}
@@ -187,19 +179,25 @@ body::before{
 .duas .ok{right:12px}
 .duas .opt + .opt::before{content:"";position:absolute;top:10px;bottom:10px;left:0;right:auto;width:1px;height:auto;background:var(--sep);transform:scaleX(.5);transform-origin:left}
 /* Igreja do visitante: a caixinha abre logo abaixo da resposta */
-.row.vem{min-height:0;padding:14px 0 0;animation:abre .3s var(--ease) both}
+.row.vem{min-height:0;padding:0}
 .row.vem:hover,.row.vem:focus-within{background:none}  /* o campo em uso já tem o contorno azul */
-.vem label{padding-bottom:8px;text-wrap:balance}
+.vem label{font-size:.824rem;line-height:1.35;padding-bottom:10px;text-wrap:balance}
 .vem .caixa{position:relative;width:100%}
 .vem textarea{min-height:44px;padding:11px 42px;border-radius:12px;background:var(--cell)}
 .vem textarea:focus{box-shadow:inset 0 0 0 2px var(--accent)}
 .vem .clear{right:2px}
 @keyframes abre{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 
-/* Autorização (LGPD): começa sempre desmarcada */
-.aceite{min-height:0}
-.aceite .txt{font-size:.882rem;line-height:1.38;letter-spacing:-.012em;padding:.8rem 0;white-space:nowrap}  /* sempre em duas linhas */
+/* Autorização (LGPD): começa sempre desmarcada. Só ela tem o quadradinho, à esquerda, e o texto em uma linha e meia */
+.aceite{min-height:0;justify-content:flex-start;gap:12px;padding:0 12px 0 14px}
+.aceite .box{flex:none;width:24px;height:24px;border-radius:7px;border:1.5px solid var(--label-2);display:grid;place-items:center;transition:background .15s,border-color .15s}
+.aceite .box svg{width:13px;height:13px;color:#fff;opacity:0;transform:scale(.6);transition:opacity .15s,transform .25s var(--ease)}
+.aceite input:checked ~ .box{background:var(--accent);border-color:var(--accent)}
+.aceite input:checked ~ .box svg{opacity:1;transform:none}
+.aceite input[aria-invalid="true"] ~ .box{border-color:var(--danger)}
+.aceite .txt{text-align:left;font-size:.853rem;line-height:1.42;letter-spacing:-.012em;padding:.8rem 0;white-space:nowrap}
 .aceite input:checked ~ .txt{font-weight:400}
+.curto{display:none}
 
 /* Botões: cápsula, tamanho grande (52 pt), estilo cheio para a ação principal */
 .cta{
@@ -253,12 +251,9 @@ body::before{
   .head h1{font-size:1.412rem}.head .boas-vindas{font-size:1rem;margin-top:3px}.head .sub{font-size:.824rem}
 }
 
-/* Celulares estreitos: a opção mais comprida quebra no mesmo lugar, marcada ou não */
-.curto{display:none}
-@media (max-width:389px){.curto{display:inline}.sel{padding:0 44px}.sel .box{right:11px}}
-@media (max-width:374px){.aceite .txt{font-size:.824rem}}
-@media (max-width:350px){.aceite .txt{font-size:.765rem;letter-spacing:-.02em}}
-@media (max-width:350px){.opt:not(.sel){padding:0 34px}.sel{padding:0 34px}.sel .box{right:6px;width:22px;height:22px;margin-top:-11px}}
+/* Celulares estreitos */
+@media (max-width:374px){.aceite .txt{font-size:.8rem}}
+@media (max-width:350px){.curto{display:inline}.largo{display:none}.aceite .txt{font-size:.765rem;letter-spacing:-.02em}.opt:not(.aceite){padding:0 34px}.opt .ok{right:9px}}
 
 /* Mouse e teclado: realce da linha em foco e ao passar o ponteiro */
 @media (hover:hover) and (pointer:fine){
@@ -280,13 +275,9 @@ body::before{
   .sheet .verse,.sign{display:none}
   /* departamentos em duas colunas: a lista inteira aparece sem rolar tanto */
   .deptos-lista{display:grid;grid-template-columns:1fr 1fr}
-  .par{display:grid;grid-template-columns:2fr 3fr}
-  .par .opt{padding:0 34px}
-  .par .ok{right:12px}
-  .par .opt + .opt::before{top:10px;bottom:10px;left:0;right:auto;width:1px;height:auto;transform:scaleX(.5);transform-origin:left}
   .deptos-lista .opt{padding:0 34px}
   .deptos-lista .ok{right:12px}
-  .deptos-lista:not(.duas) .opt:nth-child(2)::before{display:none}
+  .deptos-lista .opt:nth-child(2)::before{display:none}
   .deptos-lista .opt:last-child:nth-child(odd){grid-column:1/-1}  /* lista ímpar: a última ocupa a linha toda */
 }
 
@@ -362,31 +353,27 @@ body::before{
           </div>
         </div>
 
-        <h2 class="group-title" id="g-vez">É sua primeira vez na AD&nbsp;Brás?</h2>
-        <div class="group par" role="radiogroup" aria-labelledby="g-vez">
-          <label class="opt"><input class="sr" type="radio" name="vez" value="Sim"><span class="txt">Sim</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
-          <label class="opt"><input class="sr" type="radio" name="vez" value="Já vim outras vezes"><span class="txt">Já vim outras vezes</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
-        </div>
-
-        <h2 class="group-title" id="g-perfil">Você é visitante ou quer ser membro?</h2>
-        <div class="group" role="radiogroup" aria-labelledby="g-perfil">
-          <label class="opt"><input class="sr" type="radio" name="perfil" value="visitante" aria-controls="visita"><span class="txt">Sou visitante</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
-          <!-- só aparece para quem marca "Sou visitante"; a igreja, só para quem já aceitou a Jesus. Nada aqui é obrigatório -->
+        <h2 class="group-title" id="g-vez">Você já veio na AD&nbsp;Brás antes?</h2>
+        <!-- em value vai o texto da planilha, na coluna "Primeira vez?". As duas primeiras respostas dão a etiqueta Visitante -->
+        <div class="group" role="radiogroup" aria-labelledby="g-vez">
+          <label class="opt"><input class="sr" type="radio" name="vez" value="Sim" aria-controls="visita"><span class="txt">É minha primeira vez aqui</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
+          <label class="opt"><input class="sr" type="radio" name="vez" value="Já vim outras vezes" aria-controls="visita"><span class="txt">Já vim outras vezes</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
+          <label class="opt"><input class="sr" type="radio" name="vez" value="Sempre venho aqui"><span class="txt">Sempre venho aqui</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
+          <!-- só aparece para visitante (primeira vez ou outras vezes). É opcional -->
           <div class="deptos" id="visita" hidden>
-            <p class="deptos-tit" id="g-aceitou">Você já aceitou a Jesus?</p>
-            <div class="deptos-lista duas" role="radiogroup" aria-labelledby="g-aceitou">
-              <label class="opt"><input class="sr" type="radio" name="aceitou" value="Sim" aria-controls="vem"><span class="txt">Sim</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
-              <label class="opt"><input class="sr" type="radio" name="aceitou" value="Não"><span class="txt">Não</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
-            </div>
-            <div class="row vem" id="vem" hidden>
-              <label for="igreja">De qual igreja você é? (opcional)</label>
+            <div class="row vem">
+              <label for="igreja">Nos conte de qual igreja você&nbsp;é (opcional)</label>
               <div class="caixa">
                 <textarea id="igreja" name="igreja" rows="1" maxlength="80" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Nome da igreja"></textarea>
                 <button class="clear" type="button" tabindex="-1" aria-label="Apagar igreja"><svg aria-hidden="true"><use href="#x"/></svg></button>
               </div>
             </div>
           </div>
-          <label class="opt"><input class="sr" type="radio" name="perfil" value="membro"><span class="txt">Quero ser membro <br class="curto">da AD&nbsp;Brás</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
+        </div>
+
+        <h2 class="group-title" id="g-membro">Seja da Família AD&nbsp;Brás</h2>
+        <div class="group" role="group" aria-labelledby="g-membro">
+          <label class="opt"><input class="sr" type="checkbox" id="membro" name="membro" value="Sim"><span class="txt">Quero ser membro AD&nbsp;Brás</span><svg class="ok" aria-hidden="true"><use href="#ok"/></svg></label>
         </div>
 
         <h2 class="group-title" id="g-int">Quer participar de algum departamento?</h2>
@@ -415,7 +402,7 @@ body::before{
         <!-- LGPD. O número em value é o do texto que a pessoa viu (a planilha guarda): mudou o texto, aumente. 2 = sem a explicação que abria embaixo -->
         <h2 class="group-title" id="g-lgpd">Autorização · LGPD</h2>
         <div class="group" role="group" aria-labelledby="g-lgpd">
-          <label class="opt sel aceite"><input class="sr" type="checkbox" id="lgpd" name="lgpd" value="2" aria-describedby="lgpd-err" required><span class="txt">Autorizo a AD&nbsp;Brás a guardar meus <br>dados e a me chamar no&nbsp;WhatsApp.</span><span class="box" aria-hidden="true"><svg><use href="#ok"/></svg></span></label>
+          <label class="opt aceite"><input class="sr" type="checkbox" id="lgpd" name="lgpd" value="2" aria-describedby="lgpd-err" required><span class="box" aria-hidden="true"><svg><use href="#ok"/></svg></span><span class="txt">Autorizo a AD&nbsp;Brás a guardar meus <br class="curto">dados <br class="largo">e a me chamar no&nbsp;WhatsApp.</span></label>
         </div>
         <p class="footer err-foot" id="lgpd-err" role="alert" hidden></p>
 
@@ -451,14 +438,13 @@ body::before{
   const vezes = [...form.querySelectorAll('input[name="vez"]')];
   const deps = [...form.querySelectorAll('input[name="departamento"]')];
   const grupo = n => [...form.querySelectorAll('input[name="' + n + '"]')];
-  const perfis = grupo('perfil'), aceites = grupo('aceitou'), querem = grupo('participar');
-  const visita = $('#visita'), vem = $('#vem'), igreja = $('#igreja'), deptos = $('#deptos'), lgpd = $('#lgpd');
+  const querem = grupo('participar'), membro = $('#membro'), visita = $('#visita'), igreja = $('#igreja'), deptos = $('#deptos'), lgpd = $('#lgpd');
   const btn = $('.cta', form), btnTxt = $('.cta-txt', btn), formErr = $('#form-err');
   const marcado = l => (l.find(i => i.checked) || {}).value || '';
-  // o que foi escolhido dentro de uma pergunta que fechou não vai junto
-  const vez = () => marcado(vezes), perfil = () => marcado(perfis), participar = () => marcado(querem);
-  const aceitou = () => perfil() === 'visitante' ? marcado(aceites) : '';
+  // o que está dentro de uma parte que fechou não vai junto
+  const vez = () => marcado(vezes), participar = () => marcado(querem);
   const depto = () => participar() === 'Sim' ? marcado(deps) : '';
+  const visitante = () => ['Sim', 'Já vim outras vezes'].includes(vez()); // a mesma regra da planilha
   const SEM_ACEITE = 'Marque a autorização para enviar. Sem ela, não podemos guardar seus dados nem falar com você.';
 
   // ---------- WhatsApp com máscara ----------
@@ -497,24 +483,18 @@ body::before{
     const ready = FIELDS.every(k => !msgs[k](val(k))) && lgpd.checked;
     btn.setAttribute('aria-disabled', String(!ready));
   };
-  // cada pergunta de dentro abre e fecha junto com a resposta que leva a ela
-  const abrir = () => {
-    visita.hidden = perfil() !== 'visitante';
-    const fechada = vem.hidden;
-    vem.hidden = aceitou() !== 'Sim';
-    if (fechada && !vem.hidden) crescer();
-    deptos.hidden = participar() !== 'Sim';
-  };
+  // a igreja abre para visitantes; a lista de departamentos, com o Sim
+  const abrir = () => { visita.hidden = !visitante(); deptos.hidden = participar() !== 'Sim'; crescer(); };
 
   // ---------- Rascunho: volta preenchido se a página recarregar ----------
   const saveDraft = () => {
     try {
-      localStorage.setItem(DRAFT, JSON.stringify({ nome: $('#nome').value, whats: whats.value, vez: vez(), perfil: perfil(), aceitou: aceitou(), igreja: igreja.value, participar: participar(), depto: depto() }));
+      localStorage.setItem(DRAFT, JSON.stringify({ nome: $('#nome').value, whats: whats.value, vez: vez(), membro: membro.checked, igreja: igreja.value, participar: participar(), depto: depto() }));
     } catch (_) {}
   };
   const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch (_) {} };
 
-  [vezes, perfis, aceites, querem, deps].forEach(l => l.forEach(i => i.addEventListener('change', () => { abrir(); saveDraft(); })));
+  [vezes, [membro], querem, deps].forEach(l => l.forEach(i => i.addEventListener('change', () => { abrir(); saveDraft(); })));
   // a autorização não entra no rascunho: a pessoa marca de novo a cada envio
   lgpd.addEventListener('change', () => { setError('lgpd', ''); updateReady(); });
   FIELDS.forEach(k => {
@@ -550,15 +530,12 @@ body::before{
     if (d) {
       nomeEl.value = d.nome || ''; whats.value = maskPhone(d.whats || '');
       const marca = (l, v) => l.forEach(i => (i.checked = i.value === v));
-      marca(vezes, d.vez);
-      // rascunho da página de antes: "quero ser membro" e "participar" eram de marcar
-      marca(perfis, d.perfil || (d.membro === true ? 'membro' : '')); marca(aceites, d.aceitou);
+      marca(vezes, d.vez); igreja.value = d.igreja || '';
+      membro.checked = d.membro === true || d.perfil === 'membro'; // perfil e participar de marcar: rascunhos da página de antes
       marca(querem, d.participar === true ? 'Sim' : d.participar); marca(deps, d.depto);
-      igreja.value = d.igreja || '';
     }
   } catch (_) {}
   abrir();
-  crescer();
   updateReady();
 
   // ---------- Envio ----------
@@ -577,10 +554,8 @@ body::before{
     body.append('nome', val('nome').replace(/\s+/g, ' '));
     body.append('whats', maskPhone(whats.value));
     body.append('vez', vez());
-    body.append('visitante', perfil() === 'visitante' ? 'Sim' : '');
-    body.append('aceitou', aceitou());            // só de quem é visitante
-    body.append('igreja', aceitou() === 'Sim' ? igreja.value.trim().replace(/\s+/g, ' ') : '');
-    body.append('membro', perfil() === 'membro' ? 'Sim' : '');
+    body.append('igreja', visitante() ? igreja.value.trim().replace(/\s+/g, ' ') : '');
+    body.append('membro', membro.checked ? 'Sim' : '');
     body.append('departamento', depto() || participar()); // o escolhido; sem escolha, o Sim ou o Não
     body.append('lgpd', lgpd.value);              // número do texto que a pessoa aceitou
     body.append('site', $('#site').value);       // campo escondido contra robôs
@@ -599,7 +574,7 @@ body::before{
   });
 
   $('#again').addEventListener('click', () => {
-    form.reset(); abrir(); crescer(); [...FIELDS, 'lgpd'].forEach(k => setError(k, '')); updateReady();
+    form.reset(); abrir(); [...FIELDS, 'lgpd'].forEach(k => setError(k, '')); updateReady();
     $('#done').hidden = true; form.hidden = false; nomeEl.focus();
   });
 })();
