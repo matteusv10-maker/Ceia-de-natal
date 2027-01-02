@@ -188,6 +188,7 @@ body::before{
 .duas .opt + .opt::before{content:"";position:absolute;top:10px;bottom:10px;left:0;right:auto;width:1px;height:auto;background:var(--sep);transform:scaleX(.5);transform-origin:left}
 /* Igreja do visitante: a caixinha abre logo abaixo da resposta */
 .row.vem{min-height:0;padding:14px 0 0;animation:abre .3s var(--ease) both}
+.row.vem:hover,.row.vem:focus-within{background:none}  /* o campo em uso já tem o contorno azul */
 .vem label{padding-bottom:8px;text-wrap:balance}
 .vem .caixa{position:relative;width:100%}
 .vem textarea{min-height:44px;padding:11px 42px;border-radius:12px;background:var(--cell)}
